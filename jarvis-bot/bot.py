@@ -734,11 +734,39 @@ async def ensure_brain(channel) -> bool:
     return False
 
 
+# --- Action guard -----------------------------------------------------------
+# Local models often skip request_action on a repeat ask and just reply in text.
+# If Mitch clearly asked for an action and the model didn't call the tool, the bot
+# calls it itself. Still safe: nothing runs until he clicks Approve in Discord.
+_QUESTION = re.compile(r"^\s*(is|are|was|were|did|does|do|has|have|why|when|what|how|which|should)\b", re.I)
+_NEGATION = re.compile(r"\b(don'?t|do not|never|not|no need)\b", re.I)
+_T430 = r"(t430|pve|proxmox)"
+_X570 = r"(x570|deus[- ]?vult|workstation)"
+_ON = r"(power on|turn on|start|boot|wake|bring up|spin up)"
+_OFF = r"(shut ?down|power off|turn off|stop)"
+INTENTS = [
+    ("lab_up", re.compile(r"\blab[ -]?up\b|\b(start|bring up|spin up|power on)\b.{0,12}\blab\b", re.I)),
+    ("lab_down", re.compile(r"\blab[ -]?down\b|\b(shut ?down|power off|turn off|stop)\b.{0,12}\blab\b", re.I)),
+    ("lockdown_off", re.compile(r"\bunlock\b|\block ?down\s+off\b|\b(turn off|end|lift|disable|cancel)\b.{0,10}\block ?down\b", re.I)),
+    ("power_on_t430", re.compile(rf"\b{_ON}\b.{{0,20}}\b{_T430}\b|\b{_T430}\b\s+(on|up)\b", re.I)),
+    ("shutdown_t430", re.compile(rf"\b{_OFF}\b.{{0,20}}\b{_T430}\b|\b{_T430}\b\s+(off|down)\b", re.I)),
+    ("wake_x570", re.compile(rf"\b{_ON}\b.{{0,20}}\b{_X570}\b|\b{_X570}\b\s+(on|up)\b", re.I)),
+    ("shutdown_x570", re.compile(rf"\b{_OFF}\b.{{0,20}}\b{_X570}\b|\b{_X570}\b\s+(off|down)\b", re.I)),
+]
+
+
+def wanted_actions(text: str) -> list:
+    if _QUESTION.search(text) or _NEGATION.search(text):
+        return []
+    return [a for a, rx in INTENTS if rx.search(text)]
+
+
 async def ask(channel_id: int, user_text: str, extra_system: str = "") -> str:
     hist = history[channel_id]
     now = datetime.datetime.now(TZ)
     system = SYSTEM + f"\n\nCurrent date and time: {now:%A, %B %d, %Y, %I:%M %p} ({TZ})." + ("\n\n" + extra_system if extra_system else "")
     msgs = [{"role": "system", "content": system}, *hist, {"role": "user", "content": user_text}]
+    called = set()
     for _ in range(6):
         payload = {"model": MODEL, "messages": msgs, "tools": TOOLS, "stream": False,
                    "think": False, "options": {"num_ctx": 8192}}
@@ -749,6 +777,21 @@ async def ask(channel_id: int, user_text: str, extra_system: str = "") -> str:
         calls = msg.get("tool_calls") or []
         if not calls:
             reply = re.sub(r"<think>.*?</think>", "", msg.get("content", ""), flags=re.S).strip() or "(no reply)"
+            forced = []
+            for act in wanted_actions(user_text):
+                if act in called:
+                    continue
+                res = await tool_request_action({"action": act, "reason": f"Mitch asked: {user_text[:200]}"})
+                log.info("guard: model skipped request_action, forced %s -> %s", act, res)
+                forced.append(res.get("error") or f"Approval box posted for: {ACTIONS[act]}. Nothing happens until you click Approve.")
+                if "status" in res:
+                    called.add(act)
+            if forced:
+                reply = "\n".join(forced)
+            if called:
+                # Keep action turns out of history: a text-only "approval posted" reply there
+                # teaches the model to answer the next request without calling the tool.
+                return reply
             hist.append({"role": "user", "content": user_text})
             hist.append({"role": "assistant", "content": reply})
             return reply
@@ -763,6 +806,8 @@ async def ask(channel_id: int, user_text: str, extra_system: str = "") -> str:
                     args = {}
             log.info("tool call: %s %s", fn.get("name"), args)
             result = await run_tool(fn.get("name"), args)
+            if fn.get("name") == "request_action" and isinstance(result, dict) and "status" in result:
+                called.add(args.get("action"))
             msgs.append({"role": "tool", "tool_name": fn.get("name"),
                          "content": json.dumps(result, default=str)[:6000]})
     return "I went in circles calling tools. Try rephrasing that."

@@ -52,6 +52,25 @@ sudo systemctl enable --now homelab-backup.timer homelab-ups-watch.service
 
 Recreate `/etc/homelab-backup.env` (chmod 600) with `KUMA_PUSH_URL` from Uptime Kuma's push monitor. Rejoin Tailscale and disable key expiry for the node.
 
+## NetBox database (pg_dump)
+
+The backup has `volumes/netbox-postgres.sql.gz` (plain SQL from `pg_dump --clean --if-exists`, so it
+drops and recreates every object) plus the media, scripts and reports volumes
+(`netbox_netbox-media-files`, `netbox_netbox-scripts-files`, `netbox_netbox-reports-files`), which
+restore like any other volume in step 3. Redis is not backed up; it only holds cache and job queues.
+
+```bash
+cd /opt/homelab/netbox
+docker compose up -d postgres                                 # database only
+docker compose stop netbox netbox-worker netbox-housekeeping  # nothing writing during the restore
+zcat /path/to/volumes/netbox-postgres.sql.gz \
+  | docker exec -i netbox-postgres-1 sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+docker compose up -d                                          # netbox-docker runs migrations on start
+```
+
+Check: log in, device and interface counts match the old instance, and Jarvis can still query
+NetBox (its API token lives in the database, so it comes back with the restore).
+
 ## 5. Verify
 
 - Uptime Kuma: all monitors green; send a Discord test notification.

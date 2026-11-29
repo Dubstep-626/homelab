@@ -20,6 +20,8 @@ If app.py has a global @app.before_request token check, exempt this blueprint:
 import os
 import socket
 import subprocess
+import threading
+import time
 
 from flask import Blueprint, jsonify, render_template_string
 
@@ -69,12 +71,13 @@ PAGE = """<!doctype html><html><head>
  h1{font-size:1.2rem;margin:0 0 .5rem}.s{margin:.5rem 0 1.25rem;font-weight:600}
  .on{color:#34d399}.off{color:#9ca3af}form{display:inline}
  button{font-size:1rem;padding:.7rem 1.2rem;border:0;border-radius:8px;margin:.25rem;cursor:pointer}
- .wake{background:#2563eb;color:#fff}.stop{background:#dc2626;color:#fff}.msg{margin-top:1rem;color:#fbbf24}
+ .wake{background:#2563eb;color:#fff}.win{background:#7c3aed;color:#fff}.stop{background:#dc2626;color:#fff}.msg{margin-top:1rem;color:#fbbf24}
  a{color:#93c5fd}
 </style></head><body><div class="card">
 <h1>X570 &middot; deus-vult</h1>
 <div class="s {{ 'on' if up else 'off' }}">{{ 'Online (Fedora)' if up else 'Offline / not in Fedora' }}</div>
-<form method="post" action="{{ url_for('x570.wake') }}"><button class="wake">Wake</button></form>
+<form method="post" action="{{ url_for('x570.wake') }}"><button class="wake">Wake (Fedora)</button></form>
+<form method="post" action="{{ url_for('x570.windows') }}" onsubmit="return confirm('Boot the X570 into Windows? Jarvis stays off it until it is back in Fedora.')"><button class="win">Windows</button></form>
 <form method="post" action="{{ url_for('x570.shutdown') }}" onsubmit="return confirm('Shut down the X570?')">
 <button class="stop">Shut down</button></form>
 {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
@@ -207,3 +210,82 @@ def gaming_off():
         ok, out = _x570_ssh(GAMING_OFF_CMD)
         msg = "Gaming mode off. Kokoro is starting; Jarvis is back." if ok else f"Flag cleared, but Kokoro didn't start: {out}"
     return render_template_string(GAMING_PAGE, up=fedora_up(), gaming=False, msg=msg)
+
+
+# ---------------------------------------------------------------------------
+# Boot Windows (one-shot). The X570 always cold-boots Fedora (GRUB default; WoL,
+# Jarvis and Lab Up depend on it). For Windows: get to Fedora (WoL if off), then
+# run the root helper over Tailscale SSH: grub2-reboot to the Windows entry +
+# reboot. The boot after that is Fedora again. Sets gaming mode so Jarvis stays
+# off the X570 while it is in Windows; Wake / Shut down clear it as usual.
+# Lab Down and idle auto-shutdown can't reach Windows (no SSH there).
+# Helper + sudoers: host/x570/x570-boot-windows, host/x570/setup-boot-windows.sh
+# ---------------------------------------------------------------------------
+WIN_HELPER = "/usr/local/sbin/x570-boot-windows"
+WIN_UP_WAIT = int(os.getenv("X570_UP_WAIT", "180"))
+WIN_PENDING = "/tmp/x570_windows_pending"
+WIN_LAST = "/tmp/x570_windows_last"
+
+
+def _win_note(msg: str) -> None:
+    with open(WIN_LAST, "w") as f:
+        f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}")
+
+
+def _win_pending() -> bool:
+    try:
+        return time.time() - os.path.getmtime(WIN_PENDING) < 600   # stale after 10 min
+    except FileNotFoundError:
+        return False
+
+
+def _win_worker() -> None:
+    try:
+        if not fedora_up():
+            send_wol()
+            deadline = time.time() + WIN_UP_WAIT
+            while time.time() < deadline and not fedora_up():
+                time.sleep(5)
+            if not fedora_up():
+                set_gaming(False)
+                _win_note("FAILED: X570 did not reach Fedora after WoL")
+                return
+            time.sleep(10)   # let Fedora finish starting before rebooting it
+        try:
+            r = subprocess.run(["ssh", *SSH_OPTS, f"{USER}@{TS_IP}", "sudo", WIN_HELPER],
+                               capture_output=True, text=True, timeout=30)
+            ok = r.returncode in (0, 255)   # 255 = link dropped as it rebooted
+            detail = (r.stdout + r.stderr).strip()[:200]
+        except subprocess.TimeoutExpired:
+            ok, detail = True, "connection timed out as it rebooted"
+        if not ok:
+            set_gaming(False)
+        _win_note(("OK: rebooting into Windows. " if ok else "FAILED: ") + detail)
+    finally:
+        try:
+            os.remove(WIN_PENDING)
+        except FileNotFoundError:
+            pass
+
+
+@bp.post("/windows")
+def windows():
+    if _win_pending():
+        msg = "Already on its way to Windows."
+    else:
+        open(WIN_PENDING, "w").close()
+        set_gaming(True)
+        was_up = fedora_up()
+        threading.Thread(target=_win_worker, daemon=True).start()
+        msg = ("Rebooting into Windows - about a minute." if was_up else
+               "Waking into Fedora first, then rebooting into Windows - about 3 minutes.")
+    return render_template_string(PAGE, up=fedora_up(), msg=msg)
+
+
+@bp.get("/windows/status")
+def windows_status():
+    try:
+        last = open(WIN_LAST).read()
+    except FileNotFoundError:
+        last = None
+    return jsonify(pending=_win_pending(), last=last)

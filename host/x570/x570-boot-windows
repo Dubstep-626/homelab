@@ -1,0 +1,21 @@
+#!/bin/bash
+# One-shot boot into Windows: set GRUB next_entry to the Windows entry, then reboot.
+# The boot after that falls back to the saved default (Fedora). Needs GRUB_DEFAULT=saved.
+# Installed to /usr/local/sbin by setup-boot-windows.sh; control-api runs it via sudo.
+#   --check   show the Windows entry and grubenv, don't reboot
+set -euo pipefail
+CFG=/boot/grub2/grub.cfg
+entry=$(awk -F"'" '/^menuentry .*[Ww]indows/{print $2; exit}' "$CFG")
+if [ -z "$entry" ]; then
+    echo "no Windows entry in $CFG" >&2
+    exit 1
+fi
+if [ "${1:-}" = "--check" ]; then
+    echo "Windows entry: $entry"
+    grub2-editenv list
+    exit 0
+fi
+grub2-reboot "$entry"
+grub2-editenv list | grep -qxF "next_entry=$entry" || { echo "next_entry did not stick" >&2; exit 1; }
+echo "rebooting into: $entry"
+systemctl reboot

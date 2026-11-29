@@ -296,7 +296,7 @@
 
     - X570 Workstation:
         href: https://control.lab.mitchthedubs.com/x570/
-        description: deus-vult - Wake / Shut down (Fedora)
+        description: deus-vult - Wake (Fedora) / Windows / Shut down
         icon: mdi-desktop-tower
         widgets:
           - type: customapi
