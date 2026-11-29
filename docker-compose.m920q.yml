@@ -274,6 +274,38 @@ services:
     volumes:                            # new
       - ./control-api/ssh:/root/.ssh    # new
       - /etc/localtime:/etc/localtime:ro
+
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    container_name: homeassistant
+    network_mode: host          # needed for Matter/mDNS discovery
+    volumes:
+      - /opt/homelab/homeassistant:/config
+      - /etc/localtime:/etc/localtime:ro
+      - /run/dbus:/run/dbus:ro
+    restart: unless-stopped
+
+#  zwave-js-ui:
+ #   image: zwavejs/zwave-js-ui:latest
+  #  container_name: zwave-js-ui
+  #  environment:
+  #    - TZ=America/Chicago
+  #  devices:
+  #    - /dev/serial/by-id/usb-Zooz_800_Z-Wave_Stick_XXXX-if00-port0:/dev/zwave
+  #  volumes:
+  #    - /opt/homelab/zwave-js-ui:/usr/src/app/store
+  #  ports:
+  #    - "127.0.0.1:8091:8091"   # UI, proxy through nginx
+  #    - "127.0.0.1:3000:3000"   # websocket for HA
+  #  restart: unless-stopped
+
+  matter-server:
+    image: ghcr.io/home-assistant-libs/python-matter-server:stable
+    container_name: matter-server
+    network_mode: host
+    volumes:
+      - /opt/homelab/matter-server:/data
+    restart: unless-stopped
   # --- Cameras ---------------------------------------------------------
   scrypted:
     image: ghcr.io/koush/scrypted:latest
