@@ -14,8 +14,12 @@ trap cleanup EXIT
 mkdir -p "$STAGE/volumes" "$STAGE/host"
 
 log "start $STAMP"
-tar czf "$STAGE/stack.tar.gz" --exclude=homelab-bundle/rclone -C /volume1/docker homelab-bundle m920q-backup
-cp /usr/local/sbin/homelab-*.sh /etc/systemd/system/homelab-*.service "$STAGE/host/"
+tar czf "$STAGE/stack.tar.gz" --exclude=homelab-bundle/rclone -C /volume1/docker homelab-bundle Alert homelab-collect.sh m920q-backup
+# per-machine backup shares (DeusImperator mirror, T430 vzdump + host config, X570); NAS keeps the changed/ history
+M=""; for sh in di-backup pve-backup x570-backup; do [ -d "/volume1/$sh" ] && M="$M $sh"; done
+[ -n "$M" ] && tar czf "$STAGE/machines.tar.gz" --exclude="*/changed" -C /volume1 $M
+cp /usr/local/sbin/homelab-*.sh /etc/systemd/system/homelab-*.service /etc/systemd/system/homelab-*.timer "$STAGE/host/"
+if [ -f /etc/homelab-backup.env ]; then cp /etc/homelab-backup.env "$STAGE/host/"; fi
 for v in $(docker volume ls -q); do
   case "$v" in *prometheus-data|*netdata-cache|*netdata-lib|*scrutiny-influxdb) continue;; esac
   [ ${#v} -eq 64 ] && continue
