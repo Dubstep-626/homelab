@@ -105,8 +105,13 @@ services:
     image: tecnativa/docker-socket-proxy:latest
     container_name: docker-proxy
     restart: unless-stopped
+    # Read-only Docker API for jarvis-bot, lab-report, Uptime Kuma and Dozzle. Even with the socket
+    # mounted :ro, anything that can reach the raw socket can start/stop/create containers;
+    # through this proxy only GETs on the sections below are allowed.
     environment:
-      - CONTAINERS=1
+      - CONTAINERS=1     # list/inspect/logs/stats (Kuma, Dozzle, Jarvis, lab-report)
+      - INFO=1           # /info (Dozzle checks it at start)
+      - EVENTS=1         # live container events (Dozzle)
       - POST=0
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro

@@ -1,7 +1,7 @@
 """
 One-shot seeding script for Uptime Kuma.
 
-Creates a Docker Host pointed at the local socket, then one "Docker
+Creates a Docker Host pointed at the read-only docker-proxy, then one "Docker
 Container" monitor per service in this stack, checked hourly. This is
 NOT meant to run continuously — it's a `docker compose run --rm
 kuma-seed` job you run once after Kuma's own first-run setup wizard has
@@ -83,8 +83,8 @@ def main():
     try:
         host = api.add_docker_host(
             name="dxp2800",
-            dockerType="socket",
-            dockerDaemon="/var/run/docker.sock",
+            dockerType="tcp",
+            dockerDaemon="http://docker-proxy:2375",   # read-only socket proxy
         )
         host_id = host.get("id") or host.get("dockerHostID") or host.get("dockerHostId")
         if host_id is None:

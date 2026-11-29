@@ -116,12 +116,14 @@ services:
     restart: unless-stopped
     networks:
       - homelab
+      - jarvis-logs                  # docker-proxy
     ports:
       - "127.0.0.1:3001:3001"
       - "192.168.0.91:3001:3001"
     volumes:
       - uptime-kuma-data:/app/data
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+    # Docker monitors go through the read-only socket proxy: Kuma's Docker Host is
+    # type "TCP / HTTP", daemon http://docker-proxy:2375 (set in Kuma, or by kuma-seed)
 
   dozzle:
     image: amir20/dozzle:latest
@@ -129,12 +131,12 @@ services:
     restart: unless-stopped
     networks:
       - homelab
+      - jarvis-logs                  # docker-proxy
     environment:
       - DOZZLE_ADDR=:8888
       - DOZZLE_HOSTNAME=m920q
       - DOZZLE_REMOTE_AGENT=192.168.0.172:7007
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - DOCKER_HOST=tcp://docker-proxy:2375   # read-only API; container actions stay disabled
 
   prometheus:
     image: prom/prometheus:latest
@@ -234,8 +236,7 @@ services:
     networks:
       - homelab
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ./homepage-config:/app/config
+      - ./homepage-config:/app/config   # no Docker socket: no services.yaml entry uses a docker server
     environment:
       - PUID=0
       - PGID=0
