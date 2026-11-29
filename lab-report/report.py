@@ -18,6 +18,10 @@ backup) calls POST /run. One run:
   4. Post the report to Discord and return it as JSON. n8n asks Approve/Deny if
      there are updates and calls POST /apply on Approve.
 
+A background loop asks for approval (n8n "Jarvis - Actions") to shut the T430/X570 down once one has
+been idle for IDLE_HOURS: up the whole window, CPU never above IDLE_CPU_MAX, no running Proxmox
+guests (T430), gaming mode off (X570). Re-asks IDLE_HOURS after a Deny.
+
 POST /apply runs in the background: powers up only what needs it, updates one
 host at a time (nas -> pve -> deus-vult). After each host: lab-agent's own
 verify (containers back + healthy, no crash loops, no new failed units, host
@@ -86,7 +90,13 @@ PROBES = pairs(E("PROBES", "netbox=http://netbox:8080/login/ n8n=http://n8n:5678
                            "open-webui=http://open-webui:8080/health"))
 DNS_SERVERS = pairs(E("DNS_SERVERS", "adguard-primary=192.168.0.91 adguard-secondary=100.94.25.77"))
 PROM_HOST = {"pve": "t430", "deus-vult": "x570"}   # agent host -> Prometheus host label (others match)
-POSTCHECK_DELAY = int(E("POSTCHECK_DELAY", "600"))  # s after the detached M920q update before the after-check
+POSTCHECK_DELAY = int(E("POSTCHECK_DELAY", "600"))
+# Idle auto-shutdown: ask (Discord Approve/Deny via n8n "Jarvis - Actions") to shut an on-demand box
+# down after it has done nothing for IDLE_HOURS. Asks again IDLE_HOURS after a Deny if still idle.
+IDLE_SHUTDOWN = E("IDLE_SHUTDOWN", "1") == "1"
+IDLE_HOURS = float(E("IDLE_HOURS", "2"))
+IDLE_CPU_MAX = float(E("IDLE_CPU_MAX", "15"))      # % busy, worst 5-min average over the window
+ACTION_HOOK = E("N8N_ACTION_WEBHOOK", "http://n8n:5678/webhook/jarvis-action")  # s after the detached M920q update before the after-check
 BACKUP_MAX_AGE = {"m920q-backup.service": 26 * 3600, "homelab-backup.service": 8 * 86400}
 
 session: aiohttp.ClientSession | None = None
@@ -564,6 +574,60 @@ async def postcheck_loop():
         await asyncio.sleep(30)
 
 
+# ---------------------------------------------------------------- idle auto-shutdown
+async def idle_reason(box, pnow):
+    """None if busy/unknown, else a one-line reason the box looks idle."""
+    host = {"t430": "t430", "x570": "x570"}[box]
+    win = f"{int(IDLE_HOURS * 60)}m"
+    up = await prom(f'min_over_time(up{{host="{host}",job=~"node-exporter.*"}}[{win}])')
+    if not up or up[0]["value"][1] != "1":
+        return None                                   # not up (and scraped) for the whole window yet
+    cpu = await prom(f'max_over_time(({CPU})[{win}:5m])')
+    peak = next((float(r["value"][1]) for r in cpu if r["metric"].get("host") == host), None)
+    if peak is None or peak >= IDLE_CPU_MAX:
+        return None
+    why = [f"CPU never above {peak:.0f}% for {IDLE_HOURS:g} h"]
+    if box == "t430":
+        st = await get_json(f"{CONTROL}/api/status", timeout=T(60))
+        px = st.get("proxmox") or {}
+        running = [g.get("name") or g.get("vmid") for g in (px.get("vms") or []) + (px.get("lxcs") or [])
+                   if g.get("status") == "running"]
+        if running:
+            return None
+        why.append("no VMs or containers running")
+    else:
+        if pnow.get("gaming"):
+            return None                               # gaming mode = someone is using it
+        why.append("gaming mode off")
+    return ", ".join(why)
+
+
+async def idle_loop():
+    state_f = DATA / "idle.json"
+    await asyncio.sleep(300)
+    while True:
+        try:
+            st = json.loads(state_f.read_text()) if state_f.exists() else {}
+            if IDLE_SHUTDOWN and not busy.locked() and not (DATA / "postcheck.json").exists():
+                pnow = await power()
+                for box, action in (("t430", "shutdown_t430"), ("x570", "shutdown_x570")):
+                    if not pnow.get(box):
+                        st.pop(box, None)                     # off: forget any earlier ask
+                        continue
+                    if pnow.get("running") or time.time() - st.get(box, 0) < IDLE_HOURS * 3600:
+                        continue
+                    why = await idle_reason(box, pnow)
+                    if not why:
+                        continue
+                    code, body = await post_json(ACTION_HOOK, {"action": action, "reason": f"idle: {why}"})
+                    log.info("idle ask %s -> HTTP %s", box, code)
+                    st[box] = time.time()
+                state_f.write_text(json.dumps(st))
+        except Exception as e:
+            log.warning("idle check failed: %s", e)
+        await asyncio.sleep(600)
+
+
 # ---------------------------------------------------------------- report
 def f0(x, unit=""):
     return "?" if x is None else f"{x:.0f}{unit}"
@@ -855,6 +919,8 @@ async def on_startup(_app):
     session = aiohttp.ClientSession()
     DATA.mkdir(parents=True, exist_ok=True)
     t = asyncio.create_task(postcheck_loop())
+    BG.add(t)
+    t = asyncio.create_task(idle_loop())
     BG.add(t)
 
 

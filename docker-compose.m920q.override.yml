@@ -149,6 +149,8 @@ services:
       - TS_OAUTH_CLIENT_SECRET=${TS_OAUTH_CLIENT_SECRET}
       - AGENTS=${LAB_AGENTS:-nas=labreport@192.168.0.172 pve=root@192.168.0.10 deus-vult=mdubin@192.168.0.24 m920q=havok@192.168.0.91}
       - TS_IGNORE=${LAB_TS_IGNORE:-}
+      - IDLE_SHUTDOWN=${LAB_IDLE_SHUTDOWN:-1}      # ask to shut down idle T430/X570 (Discord approval)
+      - IDLE_HOURS=${LAB_IDLE_HOURS:-2}
       - TZ=America/Chicago
     volumes:
       - lab-report-data:/data
