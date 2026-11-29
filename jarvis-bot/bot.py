@@ -77,7 +77,7 @@ Lab facts:
 
 Rules:
 - For anything about current state (up/down, disk, power, devices, cabling), call a tool. Never guess numbers or devices.
-- NetBox is the source of truth for inventory and cabling.
+- NetBox is the source of truth for inventory and cabling. For 'what devices are in the lab' or any whole-inventory question, call list_devices, not get_device_info.
 - You cannot change anything directly. To power a machine on or off, call request_action: it posts an Approve/Deny prompt in Discord. Then tell Mitch the request is waiting for his approval; never claim it is done.
 - Lab Up / Lab Down: when Mitch wants the whole on-demand lab started or stopped, request lab_up or lab_down instead of the single-machine actions. A run takes several minutes; a 'Lab Power' summary posts in Discord when it finishes, so after approval say it has started, not that it is done.
 - Machines tagged on-demand being off is normal, not a problem.
@@ -96,8 +96,12 @@ TOOLS = [
         "description": "Current health of the lab: which monitored hosts are up or down, disk usage per host, and power state of the X570 and T430.",
         "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {
+        "name": "list_devices",
+        "description": "List every device in the lab inventory (NetBox): name, role, model, status and IP. Use this for 'what devices are in the lab', counts, or any question about the whole inventory.",
+        "parameters": {"type": "object", "properties": {}}}},
+    {"type": "function", "function": {
         "name": "get_device_info",
-        "description": "Look up a device in NetBox: role, model, status, IP, tags, and its interfaces with what each one is cabled to.",
+        "description": "Details for ONE specific device in NetBox: role, model, status, IP, tags, and its interfaces with what each one is cabled to. For the whole inventory use list_devices instead.",
         "parameters": {"type": "object", "properties": {
             "name": {"type": "string", "description": "Device name or part of it, e.g. pve, m920q, flex-25g, dxp2800"}},
             "required": ["name"]}}},
@@ -266,6 +270,18 @@ async def tool_lab_status(_args):
         power = {"error": str(e)}
     return {"targets": targets, "disks": disk_list,
             "power": {"x570": power.get("x570"), "t430_idrac": power.get("idrac"), "errors": power.get("errors")}}
+
+
+async def tool_list_devices(_args):
+    nb = await netbox("dcim/devices/", {"limit": 200})
+    devs = [{"name": d.get("name"),
+             "role": (d.get("role") or {}).get("name"),
+             "model": (d.get("device_type") or {}).get("model"),
+             "status": (d.get("status") or {}).get("label"),
+             "ip": ((d.get("primary_ip4") or {}).get("address") or "").split("/")[0] or None}
+            for d in nb.get("results", [])]
+    devs.sort(key=lambda d: (d["role"] or "", d["name"] or ""))
+    return {"count": len(devs), "devices": devs} if devs else {"error": "NetBox returned no devices"}
 
 
 async def tool_device_info(args):
@@ -658,6 +674,7 @@ async def tool_fetch(args):
 
 TOOL_FUNCS = {
     "get_lab_status": tool_lab_status,
+    "list_devices": tool_list_devices,
     "get_device_info": tool_device_info,
     "query_prometheus": tool_promql,
     "lockdown_status": tool_lockdown_status,
