@@ -34,3 +34,6 @@ homepage-config/custom.js
 # HTTPS: Let's Encrypt state and the Cloudflare API token
 certbot/letsencrypt/
 certbot/cloudflare.ini
+
+# Discord webhook for Alertmanager (copy of JARVIS_WEBHOOK_URL)
+alertmanager/discord-webhook

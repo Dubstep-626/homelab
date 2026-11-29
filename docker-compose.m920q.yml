@@ -8,6 +8,7 @@ networks:
     driver: bridge
 
 volumes:
+  alertmanager-data:
   open-webui-data:
   uptime-kuma-data:
   prometheus-data:
@@ -143,6 +144,7 @@ services:
       - homelab
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/rules:/etc/prometheus/rules:ro
       - prometheus-data:/prometheus
     ports:
       - "127.0.0.1:9090:9090"
@@ -150,6 +152,21 @@ services:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
       - "--storage.tsdb.retention.time=90d"
+
+  # Sends Prometheus alerts (prometheus/rules/) to the Jarvis Discord channel
+  alertmanager:
+    image: prom/alertmanager:latest
+    container_name: alertmanager
+    restart: unless-stopped
+    networks:
+      - homelab
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+      - alertmanager-data:/alertmanager
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+      - "--web.external-url=https://alerts.lab.mitchthedubs.com"
 
   grafana:
     image: grafana/grafana:latest

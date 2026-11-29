@@ -1,0 +1,100 @@
+# Alert rules -> Alertmanager -> Discord (Jarvis channel). The T430 and X570 are on-demand: being off
+# is normal, so "down" alerts cover only the always-on hosts; their other rules fire only while up.
+groups:
+  - name: hosts
+    rules:
+      - alert: HostDown
+        expr: up{job=~"node-exporter-(m920q|nas)"} == 0
+        for: 3m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.host }} is not answering (node-exporter down 3 min)"
+
+      - alert: DiskAlmostFull
+        expr: |
+          100 * (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|vfat|ramfs",mountpoint!~"/ugreen.*|/boot.*"}
+                   / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|vfat|ramfs",mountpoint!~"/ugreen.*|/boot.*"}) > 85
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.host }} {{ $labels.mountpoint }} is {{ $value | printf \"%.0f\" }}% full"
+
+      - alert: DiskFillsWithin24h
+        expr: |
+          predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|vfat|ramfs",mountpoint!~"/ugreen.*|/boot.*"}[6h], 86400) < 0
+          and node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|vfat|ramfs",mountpoint!~"/ugreen.*|/boot.*"} > 5e9
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.host }} {{ $labels.mountpoint }} will fill within 24 h at the current rate"
+
+      - alert: MemoryLow
+        expr: 100 * node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 10
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.host }} has only {{ $value | printf \"%.0f\" }}% RAM available"
+
+      - alert: HostHot
+        # trusted sensors only (super-I/O chips report 105-127 C on unconnected inputs)
+        expr: |
+          max by (host, chip, sensor) ((node_hwmon_temp_celsius < 120) * on (instance, chip) group_left()
+            node_hwmon_chip_names{chip_name=~"k10temp|coretemp|zenpower|nvme|drivetemp|asusec|amdgpu|acpitz"}) > 85
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.host }} {{ $labels.chip }}/{{ $labels.sensor }} at {{ $value | printf \"%.0f\" }} C"
+
+
+  - name: drives
+    rules:
+      - alert: SmartFailing
+        expr: smartctl_device_smart_status == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "NAS drive {{ $labels.device }} fails its SMART health check"
+
+      - alert: DriveHot
+        expr: smartctl_device_temperature{temperature_type="current"} > 50
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "NAS drive {{ $labels.device }} at {{ $value }} C"
+
+      - alert: DriveReallocatedSectors
+        expr: increase(smartctl_device_attribute{attribute_name="Reallocated_Sector_Ct",attribute_value_type="raw"}[1d]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "NAS drive {{ $labels.device }} reallocated sectors in the last day"
+
+  - name: ups
+    rules:
+      - alert: UpsOnBattery
+        expr: network_ups_tools_ups_status{flag="OB"} == 1
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: "UPS on battery ({{ with query \"network_ups_tools_battery_runtime\" }}{{ . | first | value | printf \"%.0f\" }}{{ end }} s runtime left)"
+
+      - alert: UpsLowBattery
+        expr: network_ups_tools_ups_status{flag="LB"} == 1
+        labels: {severity: critical}
+        annotations:
+          summary: "UPS reports LOW BATTERY - NUT shutdown imminent"
+
+      - alert: UpsChargeLowOnLine
+        expr: network_ups_tools_battery_charge < 80 and on () network_ups_tools_ups_status{flag="OL"} == 1
+        for: 2h
+        labels: {severity: warning}
+        annotations:
+          summary: "UPS battery only {{ $value }}% after 2 h on line power (battery aging?)"
+
+  - name: monitoring
+    rules:
+      - alert: ExporterDown
+        expr: up{job=~"smartctl-exporter|nut-exporter|cadvisor.*|unpoller|prometheus"} == 0
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.job }} ({{ $labels.instance }}) not scraped for 10 min"
