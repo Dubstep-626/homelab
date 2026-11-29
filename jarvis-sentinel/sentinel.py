@@ -16,9 +16,15 @@ Scan (read-only), compared against a baseline that is created on the first run:
   - Prometheus targets down that aren't tagged on-demand in NetBox
   - AdGuard: Safe Browsing hits and top blocked domains (24 h)
 A nightly scan runs at SCAN_HOUR and only posts to Discord if it finds something.
+
+Tailnet watch (every TS_WATCH_SECONDS, default 5 min): posts to Discord right away when a machine
+joins, leaves or waits for approval, a node key is within 14 days of expiring, or the policy file
+changes (sentinel's own lockdown switches are recognised and not reported as tampering). Polling the
+API instead of Tailscale webhooks keeps the lab unreachable from the internet.
 """
 import asyncio
 import datetime
+import hashlib
 import json
 import logging
 import os
@@ -48,6 +54,8 @@ NETBOX = os.getenv("NETBOX_URL", "http://netbox:8080")
 NB_TOKEN = os.getenv("NETBOX_TOKEN", "")
 WEBHOOK = os.getenv("DISCORD_WEBHOOK_URL", "")
 SCAN_HOUR = int(os.getenv("SCAN_HOUR", "3"))
+TS_WATCH_SECONDS = int(os.getenv("TS_WATCH_SECONDS", "300"))
+KEY_WARN_DAYS = int(os.getenv("TS_KEY_WARN_DAYS", "14"))
 
 LOCKDOWN_LISTS = [
     ("[lockdown] HaGeZi Threat Intelligence (medium)",
@@ -157,6 +165,7 @@ async def ts_set_policy(tok, text: str):
     async with session.post(f"{TS_API}/tailnet/-/acl", data=text.encode(), headers=h, timeout=T(30)) as r:
         if r.status != 200:
             raise RuntimeError(f"apply policy failed: HTTP {r.status} {(await r.text())[:400]}")
+    remember_policy(await ts_get_policy(tok))   # our own change, as Tailscale stored it: the watch must not report it
 
 
 async def ts_devices(tok):
@@ -438,6 +447,91 @@ async def nightly():
         await scan_and_report(always_post=False)
 
 
+def policy_sha(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def remember_policy(text: str):
+    w = load("tailnet-watch.json", {})
+    w["policy_sha"] = policy_sha(text)
+    save("tailnet-watch.json", w)
+
+
+async def tailnet_check():
+    """One pass of the tailnet watch; posts only on changes."""
+    tok = await ts_token()
+    devs = await ts_devices(tok)
+    policy = await ts_get_policy(tok)
+    w = load("tailnet-watch.json", {})
+    first = "devices" not in w
+    msgs = []
+    cur = {d["id"]: d for d in devs}
+    known = w.get("devices", {})
+
+    def label(d):
+        bits = [d.get("os", "?")]
+        if d.get("user"):
+            bits.append(d["user"])
+        if d.get("addresses"):
+            bits.append(d["addresses"][0])
+        return f"**{d.get('hostname') or d.get('name', '?')}** ({', '.join(bits)})"
+
+    if not first:
+        for i, d in cur.items():
+            if i not in known:
+                msgs.append(f"🆕 New machine joined the tailnet: {label(d)}")
+        for i, name in known.items():
+            if i not in cur:
+                msgs.append(f"➖ Machine removed from the tailnet: **{name}**")
+    w["devices"] = {i: (d.get("hostname") or d.get("name", "?")) for i, d in cur.items()}
+
+    pending = {i for i, d in cur.items() if not d.get("authorized", True)}
+    for i in pending - set(w.get("pending", [])):
+        msgs.append(f"⏳ Machine waiting for approval: {label(cur[i])}")
+    w["pending"] = sorted(pending)
+
+    today = now().date().isoformat()
+    warned = w.get("key_warned", {})
+    utc = datetime.timezone.utc
+    for i, d in cur.items():
+        exp = d.get("expires") or ""
+        if d.get("keyExpiryDisabled") or not exp or exp.startswith("0001"):
+            continue
+        left = (datetime.datetime.fromisoformat(exp.replace("Z", "+00:00")) - datetime.datetime.now(utc)).days
+        if left <= KEY_WARN_DAYS and warned.get(i) != today:
+            what = "has EXPIRED" if left < 0 else f"expires in {left} day{'s' if left != 1 else ''}"
+            msgs.append(f"🔑 Key for **{d.get('hostname')}** {what} - re-authenticate it or disable key expiry")
+            warned[i] = today
+    w["key_warned"] = {i: v for i, v in warned.items() if i in cur}
+
+    sha = policy_sha(policy)
+    if w.get("policy_sha") and w["policy_sha"] != sha:
+        msgs.append("🛡️ **Tailscale policy file changed** outside sentinel. If that wasn't you, "
+                    "check the admin console (Access controls, history) - or use Lockdown.")
+    w["policy_sha"] = sha
+
+    save("tailnet-watch.json", w)
+    if first:
+        log.info("tailnet watch: baseline of %d machines recorded", len(cur))
+    elif msgs:
+        await discord("📡 **Tailnet watch**\n" + "\n".join(msgs))
+    return msgs
+
+
+async def tailnet_watch():
+    fails = 0
+    while True:
+        try:
+            await tailnet_check()
+            fails = 0
+        except Exception as e:
+            fails += 1
+            log.warning("tailnet watch failed: %s", e)
+            if fails == 12:                       # an hour of failures: say so once
+                await discord(f"⚠️ Tailnet watch can't reach the Tailscale API for an hour: {e}")
+        await asyncio.sleep(TS_WATCH_SECONDS)
+
+
 # ---------------------------------------------------------------- web
 PAGE = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Lockdown</title><style>
@@ -543,6 +637,7 @@ async def on_startup(app):
     global session
     session = aiohttp.ClientSession()
     bg(nightly())
+    bg(tailnet_watch())
     log.info("sentinel ready; lockdown=%s", load("state.json", {}).get("locked", False))
 
 
