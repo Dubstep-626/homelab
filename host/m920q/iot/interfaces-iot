@@ -1,0 +1,10 @@
+# /etc/network/interfaces.d/iot
+# IoT VLAN leg for the M920q so matter-server (host-networked) can reach
+# Matter-over-Wi-Fi devices on VLAN 30. Locked down by iot-firewall.sh.
+auto eno2.30
+iface eno2.30 inet static
+    vlan-raw-device eno2
+    address 192.168.30.2/24
+    # no gateway: the default route stays on eno2
+    # never take IPv6 router advertisements from the IoT side
+    post-up sysctl -w net.ipv6.conf.eno2/30.accept_ra=0

@@ -1,0 +1,13 @@
+[Unit]
+Description=Host firewall for the IoT VLAN leg (eno2.30)
+# Docker must be up first so the DOCKER-USER chain exists
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/iot-firewall.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
