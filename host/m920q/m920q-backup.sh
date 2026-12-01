@@ -51,7 +51,7 @@ done
 trap - EXIT
 
 # 3. Stack directories (compose files, configs, .env for both projects)
-tar czf "$OUT/stack.tar.gz" -C /opt/homelab --exclude='netbox/.git' --exclude='homeassistant/home-assistant_v2.db*' homelab-bundle netbox homeassistant matter-server
+tar czf "$OUT/stack.tar.gz" -C /opt/homelab --exclude='netbox/.git' --exclude='homeassistant/home-assistant_v2.db*' homelab-bundle netbox homeassistant matter-server zwave-js-ui
 
 scp -O -q -i "$KEY" "$OUT"/stack.tar.gz "$OUT"/volumes/* "$NAS:$DEST/"
 echo "m920q backup complete $(date -Is): $(ls "$OUT/volumes" | wc -l) volume files, $(du -sh "$OUT" | cut -f1)"

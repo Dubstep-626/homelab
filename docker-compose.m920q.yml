@@ -285,19 +285,20 @@ services:
       - /run/dbus:/run/dbus:ro
     restart: unless-stopped
 
-#  zwave-js-ui:
- #   image: zwavejs/zwave-js-ui:latest
-  #  container_name: zwave-js-ui
-  #  environment:
-  #    - TZ=America/Chicago
-  #  devices:
-  #    - /dev/serial/by-id/usb-Zooz_800_Z-Wave_Stick_XXXX-if00-port0:/dev/zwave
-  #  volumes:
-  #    - /opt/homelab/zwave-js-ui:/usr/src/app/store
-  #  ports:
-  #    - "127.0.0.1:8091:8091"   # UI, proxy through nginx
-  #    - "127.0.0.1:3000:3000"   # websocket for HA
-  #  restart: unless-stopped
+  # --- Z-Wave (uncomment when the Zooz stick arrives; fix the by-id path) ---
+  # zwave-js-ui:
+  #   image: zwavejs/zwave-js-ui:latest
+  #   container_name: zwave-js-ui
+  #   environment:
+  #     - TZ=America/Chicago
+  #   devices:
+  #     - /dev/serial/by-id/usb-Zooz_800_Z-Wave_Stick_XXXX-if00-port0:/dev/zwave
+  #   volumes:
+  #     - /opt/homelab/zwave-js-ui:/usr/src/app/store
+  #   ports:
+  #     - "127.0.0.1:8091:8091"   # UI: reach via SSH tunnel, not nginx
+  #     - "127.0.0.1:3000:3000"   # websocket for HA (host-networked, reaches loopback)
+  #   restart: unless-stopped
 
   matter-server:
     image: ghcr.io/home-assistant-libs/python-matter-server:stable
