@@ -458,3 +458,9 @@
         description: Reverse proxy
         icon: nginx.png
         siteMonitor: http://nginx:80
+- Home:
+    - Home Assistant:
+        icon: home-assistant.png
+        href: https://ha.lab.mitchthedubs.com
+        description: Smart home
+        siteMonitor: http://192.168.0.91:8123
