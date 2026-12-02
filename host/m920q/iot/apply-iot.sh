@@ -76,10 +76,12 @@ ok "IPv6 router advertisements ignored on $IF"
 ip route show default | grep -q 'dev eno2 ' || fail "default route is not via eno2!"
 ip route show default | grep -q "dev $IF" && fail "default route leaked onto $IF!"
 ok "default route still via eno2"
-if ping -c2 -W2 "$GW" >/dev/null 2>&1; then
-    ok "gateway $GW reachable"
+ping -c1 -W1 "$GW" >/dev/null 2>&1 || true   # ICMP is firewalled (IoT->Gateway); this just triggers ARP
+sleep 1
+if ip neigh show dev "$IF" "$GW" | grep -q lladdr; then
+    ok "gateway $GW answers ARP (VLAN 30 tagging OK)"
 else
-    printf '  \e[33mWARN\e[0m gateway %s not answering: check VLAN 30 tagging on the Flex Mini port + uplink\n' "$GW"
+    printf '  \e[33mWARN\e[0m gateway %s not answering ARP: check VLAN 30 tagging on the Flex Mini port + uplink\n' "$GW"
 fi
 
 step "Done"
