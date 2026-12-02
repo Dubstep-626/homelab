@@ -218,6 +218,7 @@ services:
       - /run/udev:/run/udev:ro
     devices:
       - /dev/sda
+      - /dev/sdb
 
   smartctl-exporter:
     image: prometheuscommunity/smartctl-exporter:latest
@@ -231,6 +232,7 @@ services:
     user: root
     devices:
       - /dev/sda:/dev/sda
+      - /dev/sdb:/dev/sdb
 
   # --- UPS (cable is on this box) --------------------------------------
   nut-server:
