@@ -41,5 +41,5 @@ Kokoro holds about 1.5 GB of VRAM while running: `docker stop kokoro` before gam
 
 ## Power control (from control-api on the M920q)
 
-- Wake: WoL to `d4:5d:64:56:41:b1` (permanent ARP entry on the M920q, `host/m920q/homelab-x570-neigh.service`).
+- Wake: WoL to `d4:5d:64:56:41:b0` (permanent ARP entry on the M920q, `host/m920q/homelab-x570-neigh.service`).
 - Shutdown: Tailscale SSH → `sudo systemctl poweroff` (`/etc/sudoers.d/remote-poweroff`, NOPASSWD for that command only).

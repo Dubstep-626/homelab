@@ -27,7 +27,7 @@ from flask import Blueprint, jsonify, render_template_string
 
 bp = Blueprint("x570", __name__, url_prefix="/x570")
 
-MAC = os.getenv("X570_MAC", "d4:5d:64:56:41:b1")       # Intel I211 port (cabled)
+MAC = os.getenv("X570_MAC", "d4:5d:64:56:41:b0")       # Realtek RTL8125 2.5G port (cabled)
 LAN_IP = os.getenv("X570_LAN_IP", "192.168.0.X")        # UniFi DHCP reservation
 BROADCAST = os.getenv("X570_BROADCAST", "192.168.0.255")
 TS_IP = os.getenv("X570_TS_IP", "100.x.y.z")            # tailscale ip -4 (on deus-vult)
