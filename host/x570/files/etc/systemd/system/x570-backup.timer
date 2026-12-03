@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily vult backup
+
+[Timer]
+OnCalendar=*-*-* 20:30
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Preload the Jarvis model into VRAM; retry until Ollama answers.
+MODEL="${1:-qwen3:14b}"
+for i in $(seq 60); do
+  curl -s http://127.0.0.1:11434/api/generate -d "{\"model\":\"$MODEL\",\"keep_alive\":-1}" | grep -q '"done":true' && exit 0
+  sleep 3
+done
+echo "ollama-warm: failed to load $MODEL" >&2
+exit 1

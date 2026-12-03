@@ -1,0 +1,18 @@
+#!/bin/bash
+# vult -> NAS x570-backup: home folder (changed/deleted files kept 30 days) + system config snapshot.
+set -euo pipefail
+DEST=/mnt/x570-backup
+TODAY=$(date +%F)
+ls "$DEST" >/dev/null                      # triggers the automount
+findmnt -t cifs "$DEST" >/dev/null || { echo "x570-backup: NAS share not mounted, aborting" >&2; exit 1; }
+mkdir -p "$DEST/home" "$DEST/changed" "$DEST/system"
+rsync -rlt --inplace --delete --backup --backup-dir="$DEST/changed/$TODAY" \
+  --exclude='.cache/' --exclude='.local/share/icons/' --exclude='Downloads/' --exclude='.local/share/Steam/' --exclude='.steam/' \
+  --exclude='.local/share/Trash/' --exclude='.var/app/*/cache/' --exclude='node_modules/' \
+  /home/mdubin/ "$DEST/home/"
+tar czf "$DEST/system/x570-system-$TODAY.tar.gz" -C / --ignore-failed-read \
+  etc/systemd/system etc/default/grub etc/grub.d/40_custom etc/fstab etc/lab-agent.conf \
+  etc/sudoers.d usr/local/sbin 2>/dev/null || true
+find "$DEST/changed" -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf {} +
+find "$DEST/system" -name 'x570-system-*.tar.gz' -mtime +60 -delete
+echo "x570-backup OK $TODAY"

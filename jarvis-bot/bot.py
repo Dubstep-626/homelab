@@ -40,6 +40,8 @@ CONTROL = os.getenv("CONTROL_API_URL", "http://control-api:5000")
 ACTION_HOOK = os.getenv("N8N_ACTION_WEBHOOK", "http://n8n:5678/webhook/jarvis-action")
 BRIEFING_HOOK = os.getenv("N8N_BRIEFING_WEBHOOK", "http://n8n:5678/webhook/jarvis-briefing")
 N8N_HOOK_TOKEN = os.getenv("N8N_HOOK_TOKEN", "")
+PROMISE_RX = re.compile(r"\b(i'?ll|i will|let me)\s+(check|look|pull|get|find|grab|query|see)\b|\bone moment\b|\bhold on\b|\bjust a (sec|moment)\b", re.I)
+STATUS_RX = re.compile(r"\bhow'?s the lab\b|\bhow is the lab\b|\blab status\b|\bstatus of the lab\b|\b(cpu|processor|ram|memory|disk|temp(erature)?)\b", re.I)
 BRIEFING_RX = re.compile(r"\b(run|do|give me|send|start|kick off)\b.{0,20}\bbriefing\b|\bbriefing\s+now\b|\bmorning report\b", re.I)
 
 
@@ -831,6 +833,7 @@ async def ask(channel_id: int, user_text: str, extra_system: str = "") -> str:
     system = SYSTEM + f"\n\nCurrent date and time: {now:%A, %B %d, %Y, %I:%M %p} ({TZ})." + ("\n\n" + extra_system if extra_system else "")
     msgs = [{"role": "system", "content": system}, *hist, {"role": "user", "content": user_text}]
     called = set()
+    nudged = False
     for _ in range(6):
         payload = {"model": MODEL, "messages": msgs, "tools": TOOLS, "stream": False,
                    "think": False, "options": {"num_ctx": 8192}}
@@ -841,6 +844,13 @@ async def ask(channel_id: int, user_text: str, extra_system: str = "") -> str:
         calls = msg.get("tool_calls") or []
         if not calls:
             reply = re.sub(r"<think>.*?</think>", "", msg.get("content", ""), flags=re.S).strip() or "(no reply)"
+            used_tool = any(m.get("role") == "tool" for m in msgs)
+            if not nudged and not used_tool and (PROMISE_RX.search(reply) or STATUS_RX.search(user_text)):
+                nudged = True
+                log.info("nudge: model answered without a tool; asking it to call one")
+                msgs += [{"role": "assistant", "content": reply},
+                         {"role": "user", "content": "Don't announce it or answer from memory. Call the right tool now and answer from its result."}]
+                continue
             forced = []
             for act in wanted_actions(user_text):
                 if act in called:
