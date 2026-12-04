@@ -128,12 +128,33 @@ def shutdown():
 # ---------------------------------------------------------------------------
 GAMING_FLAG = "/tmp/x570_gaming"
 
-GAMING_ON_CMD = "docker stop kokoro >/dev/null 2>&1; echo ok"   # frees the 4070 Super; Jarvis model stays loaded on the 5060 Ti
+GAMING_ON_CMD = "echo ok"   # Kokoro is no longer stopped: in Windows, Fedora (and Kokoro) are not running anyway
 GAMING_OFF_CMD = "docker start kokoro >/dev/null 2>&1 && echo ok"
 
 
+import socket as _socket, time as _time
+_VULT_LAN = "192.168.0.24"
+_gcache = [0.0, False]
+
+
+def _port_open(port: int, t: float = 0.4) -> bool:
+    try:
+        with _socket.create_connection((_VULT_LAN, port), timeout=t):
+            return True
+    except OSError:
+        return False
+
+
 def gaming_on_flag() -> bool:
-    return os.path.exists(GAMING_FLAG)
+    """Gaming mode == vult is booted into Windows (detected, not a stored flag)."""
+    now = _time.time()
+    if now - _gcache[0] < 15:
+        return _gcache[1]
+    on = False
+    if not (_port_open(11434) or _port_open(22)):          # Fedora not answering
+        on = _port_open(47989) or _port_open(135)            # Sunshine / Windows RPC
+    _gcache[:] = [now, on]
+    return on
 
 
 def set_gaming(on: bool) -> None:

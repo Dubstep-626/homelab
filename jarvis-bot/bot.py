@@ -754,7 +754,7 @@ async def run_tool(name, args):
         return {"error": f"{type(e).__name__}: {e}"}
 
 
-GAMING_MSG = "Gaming mode is on, so the X570 is off-limits and my brain is offline. Turn it off from the Gaming mode tile when you're done."
+GAMING_MSG = "The X570 is booted into Windows, so gaming mode is on and my brain is offline. I'll be back once it's in Fedora."
 
 
 async def gaming_mode() -> bool:
@@ -803,7 +803,7 @@ async def ensure_brain(channel) -> bool:
 _QUESTION = re.compile(r"^\s*(is|are|was|were|did|does|do|has|have|why|when|what|how|which|should)\b", re.I)
 _NEGATION = re.compile(r"\b(don'?t|do not|never|not|no need)\b", re.I)
 _T430 = r"(t430|pve|proxmox)"
-_X570 = r"(x570|deus[- ]?vult|workstation)"
+_X570 = r"(x570|(deus[- ]?)?vult|workstation)"
 _ON = r"(power on|turn on|start|boot|wake|bring up|spin up)"
 _OFF = r"(shut ?down|power off|turn off|stop)"
 INTENTS = [
@@ -818,8 +818,11 @@ INTENTS = [
 ]
 
 
+_LATER = re.compile(r"\b(remind|tomorrow|tonight|later|schedule|after|when|at \d|in \d+\s*(min|hour))", re.I)
+
+
 def wanted_actions(text: str) -> list:
-    if _QUESTION.search(text) or _NEGATION.search(text):
+    if _QUESTION.search(text) or _NEGATION.search(text) or _LATER.search(text):
         return []
     return [a for a, rx in INTENTS if rx.search(text)]
 
@@ -829,6 +832,20 @@ async def ask(channel_id: int, user_text: str, extra_system: str = "") -> str:
     if BRIEFING_RX.search(user_text) and not (_QUESTION.search(user_text) or _NEGATION.search(user_text)):
         res = await tool_run_briefing({})
         return res.get("error") or res["status"]
+    # Instant approvals: clear action requests skip the LLM (works even when vult is off).
+    if len(user_text.split()) <= 8 and not re.search(r"\b(remind|tomorrow|tonight|later|schedule|at \d|in \d+\s*(min|hour))", user_text, re.I):
+        acts = wanted_actions(user_text)
+        if "weekly_report" in acts:
+            acts = ["weekly_report"]
+        elif {"lab_up", "lab_down"} & set(acts):
+            acts = [a for a in acts if a in ("lab_up", "lab_down")]
+        if acts:
+            out = []
+            for act in acts:
+                res = await tool_request_action({"action": act, "reason": f"Mitch asked: {user_text[:200]}"})
+                log.info("shortcut: %s -> %s", act, res)
+                out.append(res.get("error") or res.get("status") or str(res))
+            return "\n".join(out)
     now = datetime.datetime.now(TZ)
     system = SYSTEM + f"\n\nCurrent date and time: {now:%A, %B %d, %Y, %I:%M %p} ({TZ})." + ("\n\n" + extra_system if extra_system else "")
     msgs = [{"role": "system", "content": system}, *hist, {"role": "user", "content": user_text}]
