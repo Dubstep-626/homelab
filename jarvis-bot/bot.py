@@ -91,6 +91,7 @@ Lab facts:
 
 Rules:
 - For anything about current state (up/down, disk, power, devices, cabling), call a tool. Never guess numbers or devices.
+- Power state (is a machine on/up/running/awake): call get_quick_status. NetBox status 'active' only means the device is in inventory, never that it is powered on.
 - NetBox is the source of truth for inventory and cabling. For 'what devices are in the lab' or any whole-inventory question, call list_devices, not get_device_info.
 - You cannot change anything directly. To power a machine on or off, call request_action: it posts an Approve/Deny prompt in Discord. Then tell Mitch the request is waiting for his approval; never claim it is done.
 - Lab Up / Lab Down: when Mitch wants the whole on-demand lab started or stopped, request lab_up or lab_down instead of the single-machine actions. A run takes several minutes; a 'Lab Power' summary posts in Discord when it finishes, so after approval say it has started, not that it is done.
@@ -827,8 +828,8 @@ def wanted_actions(text: str) -> list:
     return [a for a, rx in INTENTS if rx.search(text)]
 
 
-async def ask(channel_id: int, user_text: str, extra_system: str = "") -> str:
-    hist = history[channel_id]
+async def shortcut(user_text: str):
+    """Briefing / clear action requests: no LLM, no waking vult."""
     if BRIEFING_RX.search(user_text) and not (_QUESTION.search(user_text) or _NEGATION.search(user_text)):
         res = await tool_run_briefing({})
         return res.get("error") or res["status"]
@@ -846,6 +847,14 @@ async def ask(channel_id: int, user_text: str, extra_system: str = "") -> str:
                 log.info("shortcut: %s -> %s", act, res)
                 out.append(res.get("error") or res.get("status") or str(res))
             return "\n".join(out)
+    return None
+
+
+async def ask(channel_id: int, user_text: str, extra_system: str = "") -> str:
+    hist = history[channel_id]
+    quick = await shortcut(user_text)
+    if quick is not None:
+        return quick
     now = datetime.datetime.now(TZ)
     system = SYSTEM + f"\n\nCurrent date and time: {now:%A, %B %d, %Y, %I:%M %p} ({TZ})." + ("\n\n" + extra_system if extra_system else "")
     msgs = [{"role": "system", "content": system}, *hist, {"role": "user", "content": user_text}]
@@ -924,6 +933,9 @@ async def api_ask(req):
         return web.json_response({"reply": ""})
     if await gaming_mode():
         return web.json_response({"reply": GAMING_MSG})
+    quick = await shortcut(text)
+    if quick is not None:
+        return web.json_response({"reply": quick})
     async with voice_lock:
         if not await ollama_up() and not await wake_and_wait():
             return web.json_response({"reply": "The X570 did not come up, so I can't think right now."})
@@ -988,11 +1000,19 @@ async def on_message(m: discord.Message):
     if await gaming_mode():
         await m.reply(GAMING_MSG)
         return
+    quick = await shortcut(text)
+    if quick is not None:
+        await m.reply(quick)
+        return
     if not await ensure_brain(m.channel):
         return
     async with m.channel.typing():
         try:
-            reply = await ask(m.channel.id, text)
+            task = asyncio.create_task(ask(m.channel.id, text))
+            done, _ = await asyncio.wait({task}, timeout=6)
+            if not done:
+                await m.reply("On it, this one takes a few seconds…")
+            reply = await task
         except Exception as e:
             log.exception("ask failed")
             reply = f"Something broke on my end: {type(e).__name__}: {e}"
