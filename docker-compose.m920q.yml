@@ -362,3 +362,14 @@ services:
       - CRON=*/10 * * * *
       - RUN_ON_START=true
 
+  scrutiny-collector:
+    image: ghcr.io/analogj/scrutiny:master-collector
+    container_name: scrutiny-collector
+    restart: unless-stopped
+    cap_add: [SYS_RAWIO, SYS_ADMIN]
+    devices:
+      - /dev/nvme0:/dev/nvme0
+    environment:
+      COLLECTOR_API_ENDPOINT: http://192.168.0.172:8082
+      COLLECTOR_HOST_ID: m920q
+      COLLECTOR_RUN_STARTUP: "true"
