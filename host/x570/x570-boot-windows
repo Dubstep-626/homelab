@@ -5,7 +5,7 @@
 #   --check   show the Windows entry and grubenv, don't reboot
 set -euo pipefail
 CFG=/boot/grub2/grub.cfg
-entry=$(awk -F"'" '/^menuentry .*[Ww]indows/{print $2; exit}' "$CFG")
+entry=$(awk -F"'" '/^menuentry .*[Ww]indows/{print $4; exit}' "$CFG")
 if [ -z "$entry" ]; then
     echo "no Windows entry in $CFG" >&2
     exit 1
