@@ -321,6 +321,19 @@ async def c_scrutiny():
     return sorted(out, key=lambda d: d["name"])
 
 
+async def c_raid():
+    st, dk, req = await asyncio.gather(prom("node_md_state == 1"), prom("node_md_disks"), prom("node_md_disks_required"))
+    out = {}
+    key = lambda m: (m.get("host", m.get("instance", "?")), m.get("device", "?"))
+    for r in st:
+        out.setdefault(key(r["metric"]), {})["state"] = r["metric"].get("state")
+    for r in dk:
+        out.setdefault(key(r["metric"]), {})[r["metric"].get("state")] = int(float(r["value"][1]))
+    for r in req:
+        out.setdefault(key(r["metric"]), {})["required"] = int(float(r["value"][1]))
+    return [{"host": h, "device": d, **v} for (h, d), v in sorted(out.items())]
+
+
 async def c_idrac():
     """PERC health via Redfish (read-only iDRAC user). Handles iDRAC8's old and new storage layouts."""
     def g(p):
@@ -664,6 +677,13 @@ def build(r):
         L(f"{'✅' if ok else '❌'} {d['name']} · {f0(d['temp'], '°C')} · {f0(d['hours'])} h")
         if not ok:
             attn.append(f"Drive {d['name']} failing SMART/Scrutiny checks")
+    for a in r.get("raid") or []:
+        need = a.get("required", a.get("active", 0))
+        ok = a.get("state") == "active" and not a.get("failed") and a.get("active", 0) >= need
+        L(f"{'✅' if ok else '❌'} {a['host'].upper()} RAID {a['device']}: {a.get('state', '?')} · "
+          f"{a.get('active', 0)}/{need} disks" + (f" · {a['failed']} failed" if a.get("failed") else ""))
+        if not ok:
+            attn.append(f"{a['host'].upper()} RAID {a['device']} not healthy ({a.get('state', '?')})")
     if r["idrac"]:
         i = r["idrac"]
         for c in i["controllers"]:
@@ -789,11 +809,11 @@ async def run_report(do_lab=True, post=True):
         except Exception as e:
             errors.append(f"Lab Up: {e}")
     pnow = await safe("power", power(), errors) or {}
-    keys = ["hosts", "targets", "ups", "scrutiny", "idrac", "containers", "adguard", "sentinel", "tailscale", "agents",
+    keys = ["hosts", "targets", "ups", "scrutiny", "raid", "idrac", "containers", "adguard", "sentinel", "tailscale", "agents",
             "services"]
     vals = await asyncio.gather(
         safe("hosts", c_hosts(), errors), safe("targets", c_targets(), errors), safe("ups", c_ups(), errors),
-        safe("scrutiny", c_scrutiny(), errors),
+        safe("scrutiny", c_scrutiny(), errors), safe("raid", c_raid(), errors),
         safe("idrac", c_idrac(), errors) if pnow.get("t430") else asyncio.sleep(0),
         safe("containers", c_containers(), errors), safe("adguard", c_adguard(), errors),
         safe("sentinel", c_sentinel(), errors), safe("tailscale", c_tailscale(), errors),
