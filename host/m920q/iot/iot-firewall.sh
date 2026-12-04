@@ -20,6 +20,7 @@ done
 
 ip6tables -A IOT-IN -p ipv6-icmp -j ACCEPT          # neighbor discovery; IPv6 breaks without it
 
+iptables  -A IOT-IN -p udp --dport 4002 -j ACCEPT   # Govee LAN API replies (bulbs -> HA)
 iptables  -A IOT-IN -j DROP
 ip6tables -A IOT-IN -j DROP
 

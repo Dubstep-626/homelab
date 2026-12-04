@@ -304,6 +304,7 @@ services:
     image: ghcr.io/home-assistant-libs/python-matter-server:stable
     container_name: matter-server
     network_mode: host
+    command: ["--storage-path", "/data", "--paa-root-cert-dir", "/data/credentials", "--primary-interface", "eno2.30"]
     volumes:
       - /opt/homelab/matter-server:/data
     restart: unless-stopped

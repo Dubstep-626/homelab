@@ -121,15 +121,14 @@ def shutdown():
 
 
 # ---------------------------------------------------------------------------
-# Gaming mode: free the X570's GPU (stop Kokoro, unload Ollama models) and tell
+# Gaming mode: free the 4070 Super (stop Kokoro; model stays on the 5060 Ti) and tell
 # Jarvis to stay off the X570. State is a flag file shared by all gunicorn
 # workers; it resets on wake/shutdown and whenever control-api restarts.
 # Kokoro runs with --restart always, so a reboot also brings it back.
 # ---------------------------------------------------------------------------
 GAMING_FLAG = "/tmp/x570_gaming"
 
-GAMING_ON_CMD = ("docker stop kokoro >/dev/null 2>&1; "
-                 "for m in $(ollama ps 2>/dev/null | awk 'NR>1{print $1}'); do ollama stop \"$m\"; done; echo ok")
+GAMING_ON_CMD = "docker stop kokoro >/dev/null 2>&1; echo ok"   # frees the 4070 Super; Jarvis model stays loaded on the 5060 Ti
 GAMING_OFF_CMD = "docker start kokoro >/dev/null 2>&1 && echo ok"
 
 
