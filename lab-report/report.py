@@ -311,10 +311,14 @@ async def c_scrutiny():
     out = []
     for v in d.values():
         dev, smart = v.get("device", {}), v.get("smart") or {}
-        out.append({"name": f'{dev.get("device_name")} {dev.get("model_name", "")}'.strip(),
+        import re
+        m = re.search(r"megaraid,(\d+)", dev.get("device_type") or "")
+        host = {"pve": "T430", "": "NAS"}.get(dev.get("host_id") or "", dev.get("host_id"))
+        where = f"slot {m.group(1)}" if m else dev.get("device_name", "")
+        out.append({"name": f'{host} {where} · {dev.get("model_name", "")} · {dev.get("serial_number", "")}',
                     "status": dev.get("device_status", 0), "temp": smart.get("temp"),
                     "hours": smart.get("power_on_hours")})
-    return out
+    return sorted(out, key=lambda d: d["name"])
 
 
 async def c_idrac():
@@ -659,7 +663,7 @@ def build(r):
         ok = d["status"] == 0
         L(f"{'✅' if ok else '❌'} {d['name']} · {f0(d['temp'], '°C')} · {f0(d['hours'])} h")
         if not ok:
-            attn.append(f"NAS drive {d['name']} failing SMART/Scrutiny checks")
+            attn.append(f"Drive {d['name']} failing SMART/Scrutiny checks")
     if r["idrac"]:
         i = r["idrac"]
         for c in i["controllers"]:
@@ -712,6 +716,9 @@ def build(r):
             attn.append(f"{h} containers: " + ", ".join(c["bad"]))
 
     L("\n**Network & security**")
+    vers = {a.get("version") for a in (r["adguard"] or {}).values() if a.get("version")}
+    if len(vers) > 1:
+        attn.append("AdGuard versions differ: " + ", ".join(f"{n} {a.get('version')}" for n, a in r["adguard"].items()))
     for name, a in (r["adguard"] or {}).items():
         if "error" in a:
             L(f"❌ AdGuard {name}: {a['error']}")
