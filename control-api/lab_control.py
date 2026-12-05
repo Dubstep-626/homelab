@@ -54,6 +54,11 @@ def _now():
     return datetime.now().strftime("%H:%M:%S")
 
 
+def _stamp():
+    """Run start/finish times carry the date so 'Last: Down ok at ...' is unambiguous across days."""
+    return datetime.now().strftime("%a %b %d %H:%M:%S")
+
+
 def _read_state():
     try:
         with open(STATE_FILE) as f:
@@ -156,7 +161,7 @@ def make_bp(*, require_token, proxmox_get, proxmox_post, idrac_get, idrac_reset,
             log(f"ERROR: {e}")
         finally:
             st["running"] = False
-            st["finished"] = _now()
+            st["finished"] = _stamp()
             log(f"Finished: {st['result']}")
             _drop_lock()
             if DISCORD_WEBHOOK_URL and not dry:
@@ -273,7 +278,7 @@ def make_bp(*, require_token, proxmox_get, proxmox_post, idrac_get, idrac_reset,
         if not _take_lock():
             return jsonify(error="a lab run is already in progress", status=_read_state()), 409
         st = {"action": action, "dry_run": dry, "running": True, "result": None,
-              "started": _now(), "finished": None, "log": []}
+              "started": _stamp(), "finished": None, "log": []}
         _write_state(st)  # before the thread starts, so /status never shows the previous run
         threading.Thread(target=run, args=(action, dry, st), daemon=True).start()
         return jsonify(ok=True, action=action, dry_run=dry, status_url="/lab/status"), 202

@@ -581,7 +581,7 @@ async def build_state() -> str:
     if p:
         L.append(f"POWER (live): X570={'on (Fedora)' if p.get('x570') == 'Up' else 'off or Windows'}, "
                  f"T430={p.get('t430', 'Unknown')}; M920q and NAS are always on")
-        L.append(f"LAB UP/DOWN: {p.get('state', 'unknown')} (time is today unless the action log says otherwise)")
+        L.append(f"LAB UP/DOWN: {p.get('state', 'unknown')}")
     else:
         L.append("POWER: unknown (control-api unreachable) - call get_lab_status if it matters")
     if r["time"]:
