@@ -26,7 +26,8 @@ const SPEAKER_MIN = parseFloat(process.env.SPEAKER_MIN || '0.30');
 const NO_SPEECH_MAX = parseFloat(process.env.NO_SPEECH_MAX || '0.6');   // Whisper thinks it wasn't speech
 const LOGPROB_MIN = parseFloat(process.env.LOGPROB_MIN || '-1.0');      // Whisper wasn't sure what it heard
 const COOLDOWN_MS = parseInt(process.env.COOLDOWN_MS || '800', 10);     // ignore audio right after Jarvis talks (speaker echo)
-const ENROLL_SAMPLES = parseInt(process.env.ENROLL_SAMPLES || '8', 10);
+const ENROLL_SAMPLES = parseInt(process.env.ENROLL_SAMPLES || '12', 10);   // 3 s chunks -> ~36 s of talking
+const ENROLL_WINDOW_MS = parseInt(process.env.ENROLL_WINDOW_MS || '120000', 10);
 const SILENCE_MS = parseInt(process.env.SILENCE_MS || '1200', 10);
 const TTS_ENGINE = (process.env.TTS_ENGINE || 'kokoro').toLowerCase();
 const KOKORO_URLS = (process.env.KOKORO_URLS || process.env.KOKORO_URL || 'http://kokoro:8880').split(',').map((u) => u.trim()).filter(Boolean);
@@ -46,7 +47,7 @@ let busy = false;
 let armedUntil = 0;
 let lastSpokeEnd = 0;          // when Jarvis finished talking
 let paused = false;            // "Jarvis, stop listening"
-let enrolling = null;          // { until, start } while learning Mitch's voice
+let enrolling = null;          // { start, added, timer, queue } while learning Mitch's voice
 let voiceProfile = { enrolled: false, samples: 0, ready: false };
 // Whisper's favourite hallucinations on silence/noise
 const JUNK = /^(thank you\.?|thanks for watching!?|you|bye\.?|\.+|okay\.?|uh+|um+|hmm+|so\.?)$/i;
@@ -200,7 +201,54 @@ function extractCommand(text) {
 }
 
 // ---------- the conversation loop ----------
+// ---------- voice enrollment ----------
+// Every utterance during enrollment is cut into 3 s chunks; each chunk becomes one voice sample. It runs on its
+// own queue and never sets `busy`, so long continuous talking isn't dropped while samples are processed.
+const CHUNK = 48000 * 2 * 2 * 3;   // 3 s of 48 kHz stereo s16le
+function startEnroll() {
+  if (enrolling) clearTimeout(enrolling.timer);
+  enrolling = { start: voiceProfile.samples, added: 0, queue: Promise.resolve(), timer: setTimeout(() => finishEnroll(true), ENROLL_WINDOW_MS) };
+}
+function enrollUtterance(pcm) {
+  const e = enrolling;
+  e.queue = e.queue.then(async () => {
+    for (let off = 0; off + 48000 * 2 * 2 * 1.5 <= pcm.length && enrolling === e; off += CHUNK) {
+      const piece = pcm.subarray(off, Math.min(off + CHUNK, pcm.length));
+      if (rms(piece) < MIN_RMS) continue;
+      let wav;
+      try { wav = await cleanMic(piece); } catch { wav = pcmToWav(piece); }
+      const r = await speaker('/speaker/enroll', wav);
+      if (!r || r.error) { log(`enroll sample failed: ${JSON.stringify(r)}`); continue; }
+      e.added += 1;
+      log(`enroll sample ${e.added}/${ENROLL_SAMPLES} (profile now ${r.samples})`);
+      if (e.added >= ENROLL_SAMPLES || r.samples >= 40) { await finishEnroll(false); return; }
+    }
+  }).catch((err) => log('enroll error:', err.message));
+}
+async function finishEnroll(timedOut) {
+  const e = enrolling;
+  if (!e) return;
+  clearTimeout(e.timer);
+  enrolling = null;
+  await refreshProfile();
+  busy = true;
+  try {
+    if (voiceProfile.enrolled && (!timedOut || e.added >= 4)) {
+      await say(`Got it, sir. ${e.added} samples, and I know your voice now; anyone else in the room can save their breath.`);
+    } else {
+      await say(`I only caught ${e.added} usable samples, sir. Say "learn my voice" and try again, a little closer to the mic.`);
+    }
+  } finally {
+    busy = false;
+  }
+}
+
 async function handleUtterance(pcm) {
+  if (enrolling) {
+    log(`enroll utterance: ${(pcm.length / 192000).toFixed(1)} s, rms ${rms(pcm).toFixed(0)}`);
+    enrollUtterance(pcm);
+    return;
+  }
   if (busy) return;
   if (pcm.length < 48000 * 2 * 2 * 0.4) return; // under 0.4 s: a cough or a click
   const level = rms(pcm);
@@ -210,23 +258,6 @@ async function handleUtterance(pcm) {
   try {
     let wav;
     try { wav = await cleanMic(pcm); } catch (e) { log('mic filter failed, sending raw:', e.message); wav = pcmToWav(pcm); }
-    const seconds = pcm.length / 192000;
-
-    // Learning his voice: every utterance in the window becomes a sample (no STT gate needed).
-    if (enrolling) {
-      if (Date.now() > enrolling.until) {
-        enrolling = null;
-      } else if (seconds >= 1.5) {
-        const r = await speaker('/speaker/enroll', wav);
-        log(`enroll sample -> ${JSON.stringify(r)}`);
-        if (r && (r.samples - enrolling.start >= ENROLL_SAMPLES || r.samples >= 40)) {
-          enrolling = null;
-          await refreshProfile();
-          await say("Got it, sir. I know your voice now; anyone else in the room can save their breath.");
-        }
-        return;
-      }
-    }
 
     // STT and speaker check run in parallel
     const [heard, spk] = await Promise.all([
@@ -244,8 +275,8 @@ async function handleUtterance(pcm) {
 
     // Voice-control commands (handled here, never sent to the brain)
     if (/\b(learn|enrol+|train|memori[sz]e)\b.{0,15}\bmy voice\b/i.test(text)) {
-      enrolling = { until: Date.now() + 60_000, start: voiceProfile.samples };
-      await say("Very well, sir. Talk to me for half a minute: read something aloud, describe your day, anything. I'll tell you when I have it.");
+      await say("Very well, sir. Talk to me for half a minute or so: read something aloud, describe your day, anything. I'll tell you when I have it.");
+      startEnroll();   // after the intro, so Jarvis's own voice isn't enrolled
       return;
     }
     if (/\b(forget|reset|delete)\b.{0,15}\bmy voice\b/i.test(text)) {
