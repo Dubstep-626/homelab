@@ -9,6 +9,7 @@ networks:
 
 volumes:
   alertmanager-data:
+  control-api-data:
   open-webui-data:
   uptime-kuma-data:
   prometheus-data:
@@ -271,8 +272,10 @@ services:
       - X570_TS_IP=${X570_TS_IP}        # new
       - X570_USER=${X570_USER}          # new
       - DISCORD_WEBHOOK_URL=${JARVIS_WEBHOOK_URL}
+      - LAB_STATE_FILE=/data/lab_run.json   # last Lab Up/Down survives rebuilds
     volumes:                            # new
       - ./control-api/ssh:/root/.ssh    # new
+      - control-api-data:/data
       - /etc/localtime:/etc/localtime:ro
 
   homeassistant:

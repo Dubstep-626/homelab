@@ -75,7 +75,7 @@ services:
       - REQUIRE_WAKE_WORD=true
       - TTS_ENGINE=kokoro
       - KOKORO_URLS=http://192.168.0.24:8880,http://kokoro:8880
-      - KOKORO_VOICE=bm_george
+      - KOKORO_VOICE=bm_lewis
       - KOKORO_SPEED=1.0
       - SILENCE_MS=300
       - MIN_RMS=350

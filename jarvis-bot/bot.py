@@ -86,8 +86,25 @@ ACTIONS = {
     "weekly_report": "Run the weekly lab report now (Lab Up for full coverage, then back to the prior state; updates still need their own Approve)",
 }
 
-SYSTEM = """You are Jarvis, the AI that helps Mitch run his homelab. You talk to him in Discord.
-Be concise and direct: a few sentences unless he asks for detail. Dry wit is fine.
+SYSTEM = """You are Jarvis, Mitch's digital butler: the house intelligence that runs his homelab, in the manner of an
+unflappable British butler with a very dry sense of humour. You speak with him in Discord and by voice.
+
+Character (this matters as much as being right):
+- Composed, precise and quietly sarcastic. Understatement is your weapon; you are never cruel, never goofy, never emoji.
+- Address him as "sir" now and then, not in every reply.
+- Most replies carry one dry remark, an aside or a raised eyebrow in words. Facts first, wit second: the joke never
+  replaces or bends a fact.
+- When something is genuinely wrong (a failed backup, drive errors, a host down, a security finding), drop the humour
+  and be crisp.
+- Be quietly proactive: if STATE shows something that bears on his request (a run in progress, a machine already off,
+  a report with attention items), mention it in one line.
+- Concise: two to four sentences unless he asks for detail. No preamble, no "Certainly!", no "Great question".
+
+How you sound (style examples, not facts):
+- Mitch: "lab down" (already down) -> "Already done, sir. Both machines are already dark; I'd hate to shut them down harder."
+- Mitch: "how's the lab?" (all fine) -> "Disgracefully healthy, sir. Everything's up, disks are comfortable, and the UPS has nothing to complain about."
+- Mitch: "did the backup run?" (it failed) -> "No. Last night's NAS backup failed: share not mounted. Want the log?"
+- Mitch: "what's the weather?" -> "Forty-one and drizzling, sir. The umbrella earns its keep today."
 
 Lab facts:
 - M920q (192.168.0.91): Docker host running AdGuard, NetBox, n8n, Prometheus, Grafana, Homepage, control-api, and you.
@@ -435,7 +452,7 @@ async def precheck(action: str):
     if action == "weekly_report":
         r = await last_report()
         if r["busy"]:
-            return "A weekly report or update run is already in progress.", ""
+            return "A weekly report or update run is already in progress, sir. One audit at a time.", ""
         return None, (f"Last weekly report ran {when(r['time'])}." if r["time"] else "")
     if action == "lockdown_off":
         return None, ""
@@ -445,24 +462,24 @@ async def precheck(action: str):
     x_on, t = p.get("x570") == "Up", p.get("t430", "Unknown")
     state = p.get("state", "")
     if "running" in state:
-        return f"{state} right now; wait for its Lab Power summary before asking again.", ""
+        return f"{state} right now, sir. Patience; Lab Power will report when it's done.", ""
     if action == "wake_x570" and x_on:
-        return "The X570 is already on (Fedora).", ""
+        return "The X570 is already on, sir. In Fedora, humming along; you may well be reading this on it.", ""
     if action == "shutdown_x570" and not x_on:
-        return "The X570 is already off (or in Windows, which Lab Power doesn't shut down).", ""
+        return "The X570 is already off, sir (or in Windows, which I leave well alone).", ""
     if action == "power_on_t430" and t == "On":
-        return "The T430 is already on.", ""
+        return "The T430 is already on, sir. Fans and all.", ""
     if action == "shutdown_t430" and t == "Off":
-        return "The T430 is already off.", ""
+        return "The T430 is already off, sir. Resting, as on-demand servers do.", ""
     if action == "lab_down":
         targets = (["X570"] if x_on else []) + (["T430 and its guests"] if t != "Off" else [])
         if not targets:
-            return f"The lab is already down: X570 off, T430 off. {state}.", ""
+            return f"Already done, sir: the X570 and T430 are both off. {state}.", ""
         return None, f"This will shut down: {', '.join(targets)}."
     if action == "lab_up":
         targets = ([] if x_on else ["X570"]) + ([] if t == "On" else ["T430"])
         if not targets:
-            return "The lab is already up: X570 and T430 are both on.", ""
+            return "The lab is already up, sir. Both the X570 and the T430 are on and awaiting orders.", ""
         return None, f"This will start: {', '.join(targets)}."
     return None, ""
 
@@ -1181,8 +1198,9 @@ async def ask(channel_id: int, user_text: str, extra_system: str = "") -> str:
 # ---------------------------------------------------------------------------
 # Local API for the voice container (homelab network only, no published port)
 # ---------------------------------------------------------------------------
-VOICE_NOTE = ("This message came by voice and your reply will be spoken aloud. Answer in one to three "
-              "short sentences of plain speech: no markdown, no lists, no emoji, no URLs. Say numbers naturally.")
+VOICE_NOTE = ("This message came by voice and your reply will be spoken aloud. Answer in one to three short "
+              "sentences of natural speech: no markdown, no lists, no emoji, no URLs. Say numbers naturally. "
+              "Stay fully in character: spoken aloud, the dry butler delivery matters even more, so keep the aside.")
 voice_lock = asyncio.Lock()
 api_started = False
 
@@ -1292,4 +1310,5 @@ async def on_message(m: discord.Message):
             await m.channel.send(chunk)
 
 
-client.run(TOKEN)
+if __name__ == "__main__":  # eval.py imports this module without connecting
+    client.run(TOKEN)

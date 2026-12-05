@@ -39,7 +39,7 @@ from flask import Blueprint, jsonify, request, render_template_string
 
 from x570_control import SSH_OPTS, TS_IP, USER, fedora_up, send_wol, set_gaming
 
-STATE_FILE = "/tmp/lab_run.json"
+STATE_FILE = os.environ.get("LAB_STATE_FILE", "/tmp/lab_run.json")  # /data volume keeps it across rebuilds
 LOCK_FILE = "/tmp/lab_run.lock"
 LOCK_STALE = 20 * 60          # s
 VM_STOP_WAIT = 180            # s, all guests together
