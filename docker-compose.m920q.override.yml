@@ -77,12 +77,13 @@ services:
       - STT_URLS=http://192.168.0.24:8010,http://jarvis-speech:8000
       - SPEAKER_GATE=true
       - SPEAKER_MIN=0.30                    # tune from "speaker <score>" in docker logs jarvis-voice
+      - WAKE_SPEAKER_MIN=0.20               # lower bar when he says "Jarvis"
       - TTS_ENGINE=kokoro
       - KOKORO_URLS=http://192.168.0.24:8880,http://kokoro:8880
       - KOKORO_VOICE=bm_lewis
       - KOKORO_SPEED=1.0
       - SILENCE_MS=300
-      - MIN_RMS=350
+      - MIN_RMS=150                         # was 350: dropped his voice from across the room
       - TZ=America/Chicago
     networks:
       - homelab

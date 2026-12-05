@@ -39,6 +39,8 @@ BEAM = int(os.getenv("WHISPER_BEAM", "1" if WHISPER_DEVICE == "cpu" else "5"))
 ENABLE_PIPER = os.getenv("ENABLE_PIPER", "1") == "1"
 ENABLE_SPEAKER = os.getenv("ENABLE_SPEAKER", "0") == "1"
 SPEAKER_DIR = MODELS / "speaker"
+MAX_SAMPLES = int(os.getenv("SPEAKER_MAX_SAMPLES", "80"))
+TOPK = int(os.getenv("SPEAKER_TOPK", "3"))
 PIPER_VOICE = os.getenv("PIPER_VOICE", "en_GB-alan-medium")
 # Bias recognition toward lab vocabulary.
 HINT = os.getenv("WHISPER_HINT", "Jarvis, Proxmox, T430, X570, deus-vult, NetBox, NAS, DXP2800, M920q, iDRAC, AdGuard, n8n, Ollama.")
@@ -181,7 +183,7 @@ async def speaker_enroll(req):
     finally:
         os.unlink(path)
     SPEAKER_DIR.mkdir(parents=True, exist_ok=True)
-    state["samples"] = np.vstack([state["samples"], e[None, :].astype(np.float32)])[-40:]
+    state["samples"] = np.vstack([state["samples"], e[None, :].astype(np.float32)])[-MAX_SAMPLES:]
     np.save(samples_file(), state["samples"])
     log.info("speaker: enrolled sample %d", len(state["samples"]))
     return web.json_response({"samples": len(state["samples"]), "enrolled": profile() is not None})
@@ -197,9 +199,15 @@ async def speaker_verify(req):
         e = await asyncio.get_running_loop().run_in_executor(None, embed, path)
     finally:
         os.unlink(path)
-    score = round(float(np.dot(e, prof)), 3)
-    log.info("speaker: score %.3f", score)
-    return web.json_response({"score": score, "enrolled": True, "samples": len(state["samples"])})
+    # Score = mean of the TOPK most similar individual samples, not the distance to one averaged profile:
+    # enrolling close-up AND across the room then gives two clusters, and a distant command matches the
+    # distant samples instead of being compared with a blurred average.
+    sims = state["samples"] @ e
+    k = min(TOPK, len(sims))
+    score = round(float(np.sort(sims)[-k:].mean()), 3)
+    centroid = round(float(np.dot(e, prof)), 3)
+    log.info("speaker: score %.3f (top-%d), centroid %.3f", score, k, centroid)
+    return web.json_response({"score": score, "centroid": centroid, "enrolled": True, "samples": len(state["samples"])})
 
 
 async def speaker_reset(_req):

@@ -23,6 +23,8 @@ const REQUIRE_WAKE = (process.env.REQUIRE_WAKE_WORD || 'true') === 'true';
 // Until then the wake word stays required, even with REQUIRE_WAKE_WORD=false.
 const SPEAKER_GATE = (process.env.SPEAKER_GATE || 'true') === 'true';
 const SPEAKER_MIN = parseFloat(process.env.SPEAKER_MIN || '0.30');
+// Saying "Jarvis" is strong evidence of intent, so a lower voice match is accepted with the wake word
+const WAKE_SPEAKER_MIN = parseFloat(process.env.WAKE_SPEAKER_MIN || '0.20');
 const NO_SPEECH_MAX = parseFloat(process.env.NO_SPEECH_MAX || '0.6');   // Whisper thinks it wasn't speech
 const LOGPROB_MIN = parseFloat(process.env.LOGPROB_MIN || '-1.0');      // Whisper wasn't sure what it heard
 const COOLDOWN_MS = parseInt(process.env.COOLDOWN_MS || '800', 10);     // ignore audio right after Jarvis talks (speaker echo)
@@ -221,7 +223,7 @@ function enrollUtterance(pcm) {
       if (!r || r.error) { log(`enroll sample failed: ${JSON.stringify(r)}`); continue; }
       e.added += 1;
       log(`enroll sample ${e.added}/${ENROLL_SAMPLES} (profile now ${r.samples})`);
-      if (e.added >= ENROLL_SAMPLES || r.samples >= 40) { await finishEnroll(false); return; }
+      if (e.added >= ENROLL_SAMPLES || r.samples >= 80) { await finishEnroll(false); return; }
     }
   }).catch((err) => log('enroll error:', err.message));
 }
@@ -271,7 +273,9 @@ async function handleUtterance(pcm) {
 
     if (!text || JUNK.test(text)) return;
     if (heard.no_speech > NO_SPEECH_MAX || heard.logprob < LOGPROB_MIN) { log('ignored: low-confidence transcript'); return; }
-    if (score !== null && score < SPEAKER_MIN) { log(`ignored: not Mitch's voice (${score} < ${SPEAKER_MIN})`); return; }
+    const saidWake = new RegExp(`\\b${WAKE}\\b`, 'i').test(text);
+    const minScore = saidWake ? WAKE_SPEAKER_MIN : SPEAKER_MIN;
+    if (score !== null && score < minScore) { log(`ignored: not Mitch's voice (${score} < ${minScore}${saidWake ? ', wake word' : ''})`); return; }
 
     // Voice-control commands (handled here, never sent to the brain)
     if (/\b(learn|enrol+|train|memori[sz]e)\b.{0,15}\bmy voice\b/i.test(text)) {
