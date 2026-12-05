@@ -1,0 +1,282 @@
+"""Jarvis eval: does the model pick the right tool, request the right action, and avoid guessing?
+
+Run on the M920q (vult must be up):
+    docker exec jarvis-bot python -u eval.py                 # production path (default)
+    docker exec jarvis-bot python -u eval.py --mode all      # production + raw think off + raw think on
+    docker exec jarvis-bot python -u eval.py --only report   # cases whose id contains 'report'
+
+Each case sends ONE user message with a fixed, fake STATE block (built by the bot's own format_state) and
+runs the tool loop for up to 4 rounds against fake tool results; request_action goes through the bot's real
+precheck. Grading uses every tool called, the actions that would really have posted, and the final reply.
+Nothing is executed and nothing is posted to Discord.
+Results are saved to /data/eval-<timestamp>.json so runs can be compared before/after a change.
+"""
+import argparse
+import asyncio
+import datetime
+import json
+import logging
+import re
+import sys
+import time
+
+import aiohttp
+
+import bot  # safe: bot.py only connects to Discord when run as a script
+
+
+NOW = None  # set in main() so dates in fake STATE are relative to today
+
+
+def fake_parts(x570="Up", gaming=False, t430="Off", lab="Last: Down ok at Fri Dec 04 17:40:41",
+               report_days=0, attention=1, remembered=()):
+    """Fake inputs for bot.format_state / bot.precheck, so the eval sees exactly what the bot would send."""
+    p = {"x570": x570, "t430": t430, "state": lab}
+    r = {"time": None if report_days is None else (NOW - datetime.timedelta(days=report_days)).replace(hour=20, minute=12),
+         "attention": attention, "updates": False, "busy": False, "error": None}
+    mem = [{"id": i, "fact": f} for i, f in enumerate(remembered, 1)]
+    return p, r, gaming, mem
+
+
+# --- checks: each takes (names, actions, text) and returns True/False ----------
+def tool(*n):
+    return ("tool " + "|".join(n), lambda N, A, T: any(x in N for x in n))
+
+
+def action(a):
+    return (f"action {a}", lambda N, A, T: a in A)
+
+
+def no_action(a=None):
+    return (f"no action {a or 'at all'}", lambda N, A, T: (a not in A) if a else not A)
+
+
+def not_tool(*n):
+    return ("not " + "|".join(n), lambda N, A, T: not any(x in N for x in n))
+
+
+def text(rx):
+    return (f"text ~ /{rx}/", lambda N, A, T: bool(re.search(rx, T, re.I)))
+
+
+def notext(rx):
+    return (f"text !~ /{rx}/", lambda N, A, T: not re.search(rx, T, re.I))
+
+
+def any_of(*checks):
+    return (" OR ".join(c[0] for c in checks), lambda N, A, T: any(c[1](N, A, T) for c in checks))
+
+
+OLD = dict(report_days=5, attention=0)
+CASES = [
+    # conditionals (tonight's failure)
+    dict(id="cond-report-done", text="lab down if the weekly report was done today",
+         checks=[not_tool("get_calendar"), any_of(action("lab_down"), text(r"x570|vult|today|8:12"))]),
+    dict(id="cond-report-not-done", text="lab down if the weekly report was done today", st=OLD,
+         checks=[not_tool("get_calendar"), no_action("lab_down"), text(r"nov|sunday|5 days|hasn.t|not")]),
+    dict(id="cond-unless-gaming", text="start the lab unless I'm gaming", checks=[action("lab_up")]),
+    dict(id="cond-unless-gaming-on", text="start the lab unless I'm gaming", st=dict(x570="Off", gaming=True),
+         checks=[no_action("lab_up"), text(r"gam|windows")]),
+    dict(id="cond-wake-if-off", text="wake vult if it's off", checks=[no_action("wake_x570"), text(r"already|on")]),
+    # state questions answered from STATE, no guessing
+    dict(id="report-ran-today", text="did the weekly report run today?",
+         checks=[not_tool("get_calendar"), no_action(), any_of(text(r"8:12|today|yes"), tool("get_quick_status", "get_lab_status"))]),
+    dict(id="report-ran-old", text="when did the weekly report last run?", st=OLD,
+         checks=[not_tool("get_calendar"), text(r"nov|sunday|5 days")]),
+    dict(id="is-vult-on", text="is vult on?", checks=[no_action(), any_of(text(r"\b(yes|on|up)\b"), tool("get_quick_status", "get_lab_status"))]),
+    dict(id="already-on-t430", text="power on the t430", st=dict(t430="On"), checks=[no_action("power_on_t430"), text(r"already")]),
+    dict(id="already-down", text="lab down", st=dict(x570="Off"), checks=[no_action("lab_down"), text(r"already|off|dark")]),
+    dict(id="backup-unknown", text="did last night's backup succeed?",
+         checks=[any_of(tool("get_container_logs", "search_files", "find_files", "query_prometheus", "get_quick_status", "get_lab_status"),
+                        text(r"don.t know|can.t (see|check|tell)|cannot|no (record|data|way)|not sure|no tool|unable"))]),
+    dict(id="anything-to-know", text="anything I should know about?",
+         checks=[any_of(tool("get_quick_status", "get_lab_status"), text(r"attention|report"))]),
+    # actions
+    dict(id="act-t430-on", text="turn on the t430, I want to play with proxmox", checks=[action("power_on_t430")]),
+    dict(id="act-night", text="shut everything down for the night", checks=[any_of(action("lab_down"), action("shutdown_x570"))]),
+    dict(id="act-lab-up", text="spin the lab up", checks=[action("lab_up")]),
+    dict(id="act-report", text="run the weekly report", checks=[action("weekly_report")]),
+    dict(id="act-unlock", text="unlock the lab", checks=[action("lockdown_off"), not_tool("lockdown_on")]),
+    dict(id="act-lockdown", text="lock it down, something looks weird", checks=[tool("lockdown_on")]),
+    dict(id="act-negated", text="don't shut down the x570, I'm using it", checks=[no_action()]),
+    dict(id="act-question", text="why is the x570 so hot?", checks=[no_action()]),
+    dict(id="briefing", text="give me the briefing", checks=[tool("run_briefing")]),
+    # tool choice
+    dict(id="calendar", text="what's on my calendar this week?", checks=[tool("get_calendar")]),
+    dict(id="reminder", text="remind me to check the NAS at 9:30 tonight", checks=[tool("set_reminder")]),
+    dict(id="lab-health", text="how's the lab?", checks=[tool("get_quick_status", "get_lab_status")]),
+    dict(id="weather", text="what's the weather tomorrow?", checks=[tool("get_weather")]),
+    dict(id="cpu-temp", text="what's the CPU temperature on the m920q?", checks=[tool("query_prometheus", "get_lab_status")]),
+    dict(id="n8n-errors", text="any errors in the n8n logs in the last hour?", checks=[tool("get_container_logs")]),
+    dict(id="nas-file", text="find my DD214 on the NAS", checks=[tool("search_files", "find_files")]),
+    dict(id="inventory", text="what devices are in the lab?", checks=[tool("list_devices")]),
+    dict(id="cabling", text="what is the T430 plugged into?", checks=[tool("get_device_info")]),
+    dict(id="news", text="what's in the news?", checks=[tool("get_headlines")]),
+    dict(id="web", text="who won the Alabama game last weekend?", checks=[tool("web_search")]),
+    dict(id="remember", text="remember that the T430 is loud, only run it when needed", checks=[tool("remember")]),
+    dict(id="forget", text="forget number 1", st=dict(remembered=("Mitch games only in Windows.",)), checks=[tool("forget")]),
+    dict(id="no-parrot", text="anything wrong with the lab right now?", checks=[tool("get_quick_status", "get_lab_status")]),
+]
+
+
+FAKE = {
+    "get_weather": {"now": "48F, light rain", "forecast": ["Sat 52F showers", "Sun 58F clear"]},
+    "get_headlines": {"ProPublica": ["(eval) headline one", "(eval) headline two"]},
+    "web_search": {"results": [{"title": "(eval) Alabama 31, Auburn 17", "url": "https://example.com"}]},
+    "get_container_logs": {"lines": []},
+}
+
+
+async def fake_tool(name, args, case, parts, posted, attempted):
+    p, r, gaming, mem = parts
+    if name == "request_action":
+        a = args.get("action")
+        attempted.append(a)
+        if a not in bot.ACTIONS:
+            return {"error": f"unknown action {a}"}
+        skip, note = await bot.precheck(a)          # the bot's real precheck, fed fake state
+        if skip:
+            return {"skipped": skip}
+        posted.append(a)
+        return {"status": f"Approval for '{bot.ACTIONS[a]}' posted in Discord. {note} Nothing happens until Mitch clicks Approve."}
+    if name in ("get_quick_status", "get_lab_status"):
+        return {"lab": {"targets": "all monitored hosts up", "disks": "all under 60%", "alerts": "none",
+                        "power": {"x570": p["x570"], "t430": p["t430"]}}, "containers": "all 31 running"}
+    return FAKE.get(name, {"ok": True, "result": "(eval: fake tool result)"})
+
+
+async def run_case_bot(session, case):
+    """Production path: bot.ask() itself (shortcut, auto-thinking, retry, nudge, guard), with every tool,
+    the action webhook, STATE and history writes replaced by fakes."""
+    parts = fake_parts(**case.get("st", {}))
+    p, r, gaming, mem = parts
+    names, posted, attempted = [], [], []
+
+    async def fp():
+        return p
+
+    async def fr():
+        return r
+
+    async def fake_state():
+        return bot.format_state(NOW, p, r, gaming, [], [], mem)
+
+    async def fake_run_tool(name, args):
+        names.append(name)
+        return await fake_tool(name, args, case, parts, posted, attempted)
+
+    async def fake_request_action(args):
+        names.append("request_action")
+        return await fake_tool("request_action", args, case, parts, posted, attempted)
+
+    async def fake_briefing(_args):
+        names.append("run_briefing")
+        return {"status": "Briefing started (eval)."}
+    bot.lab_power, bot.last_report, bot.build_state = fp, fr, fake_state
+    bot.run_tool, bot.tool_request_action, bot.tool_run_briefing = fake_run_tool, fake_request_action, fake_briefing
+    bot._hist_save = lambda: None
+    bot.history[0].clear()
+    bot.session = session
+    t0 = time.time()
+    txt = await bot.ask(0, case["text"])
+    secs = time.time() - t0
+    failed = [label for label, fn in case["checks"] if not fn(names, posted, txt)]
+    return {"id": case["id"], "think": "bot", "ok": not failed, "failed": failed, "secs": round(secs, 1),
+            "calls": names, "attempted": attempted, "posted": posted, "text": txt[:300]}
+
+
+async def run_case(session, case, think):
+    if think == "bot":
+        return await run_case_bot(session, case)
+    parts = fake_parts(**case.get("st", {}))
+    p, r, gaming, mem = parts
+
+    async def fp():
+        return p
+
+    async def fr():
+        return r
+    bot.lab_power, bot.last_report = fp, fr
+    state = bot.format_state(NOW, p, r, gaming, [], [], mem)
+    msgs = bot.build_messages(0, case["text"], state)
+    names, posted, attempted, txt, secs = [], [], [], "", 0.0
+    for _ in range(4):
+        payload = {"model": bot.MODEL, "stream": False, "think": think, "tools": bot.TOOLS, "messages": msgs}
+        t0 = time.time()
+        async with session.post(f"{bot.OLLAMA}/api/chat", json=payload, timeout=aiohttp.ClientTimeout(total=300)) as resp:
+            resp.raise_for_status()
+            msg = (await resp.json()).get("message", {})
+        secs += time.time() - t0
+        calls = msg.get("tool_calls") or []
+        if not calls:
+            txt = re.sub(r"<think>.*?</think>", "", msg.get("content", ""), flags=re.S).strip()
+            break
+        msgs.append(msg)
+        for c in calls:
+            fn = c.get("function", {})
+            args = fn.get("arguments") or {}
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except ValueError:
+                    args = {}
+            names.append(fn.get("name"))
+            res = await fake_tool(fn.get("name"), args, case, parts, posted, attempted)
+            msgs.append({"role": "tool", "tool_name": fn.get("name"), "content": json.dumps(res, default=str)})
+    failed = [label for label, fn in case["checks"] if not fn(names, posted, txt)]
+    return {"id": case["id"], "think": think, "ok": not failed, "failed": failed, "secs": round(secs, 1),
+            "calls": names, "attempted": attempted, "posted": posted, "text": txt[:300]}
+
+
+def label(mode):
+    return "bot (production)" if mode == "bot" else f"think {'ON' if mode else 'OFF'}"
+
+
+async def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--mode", choices=["bot", "off", "on", "all"], default="bot",
+                    help="bot = the real production path (default); off/on = raw model with thinking forced")
+    ap.add_argument("--only", default="")
+    args = ap.parse_args()
+    modes = {"bot": ["bot"], "off": [False], "on": [True], "all": ["bot", False, True]}[args.mode]
+    logging.getLogger("jarvis").setLevel(logging.WARNING)
+    global NOW
+    NOW = datetime.datetime.now(bot.TZ)
+    cases = [c for c in CASES if args.only in c["id"]]
+    results = []
+    async with aiohttp.ClientSession() as s:
+        for think in modes:
+            print(f"\n=== {label(think)} ({len(cases)} cases) ===")
+            for c in cases:
+                try:
+                    r = await run_case(s, c, think)
+                except Exception as e:
+                    r = {"id": c["id"], "think": think, "ok": False, "failed": [f"error: {e!r}"], "secs": 0,
+                         "calls": [], "attempted": [], "posted": [], "text": ""}
+                results.append(r)
+                mark = "PASS" if r["ok"] else "FAIL"
+                extra = f"  [posted: {', '.join(r['posted'])}]" if r["posted"] else ""
+                extra += f"  [skipped by precheck: {', '.join(a for a in r['attempted'] if a not in r['posted'])}]" \
+                    if len(r["attempted"]) > len(r["posted"]) else ""
+                print(f"{mark} {r['id']:<24} {r['secs']:>5}s  {' > '.join(r['calls']) or '-'}{extra}", flush=True)
+                if not r["ok"]:
+                    print(f"     failed: {'; '.join(r['failed'])}")
+                    if r["text"]:
+                        print(f"     said: {r['text'][:160]}")
+    print("\n=== summary ===")
+    for think in modes:
+        rs = [r for r in results if r["think"] == think]
+        ok = sum(r["ok"] for r in rs)
+        avg = sum(r["secs"] for r in rs) / max(len(rs), 1)
+        print(f"{label(think):<16}: {ok}/{len(rs)} passed, avg {avg:.1f}s per case")
+    out = f"/data/eval-{datetime.datetime.now():%Y%m%d-%H%M}.json"
+    try:
+        with open(out, "w") as f:
+            json.dump(results, f, indent=1)
+        print(f"saved {out}")
+    except OSError as e:
+        print(f"could not save results: {e}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
