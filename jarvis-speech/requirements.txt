@@ -1,3 +1,6 @@
 faster-whisper>=1.1
 piper-tts>=1.2
 aiohttp
+# speaker verification (ECAPA-TDNN). torch/torchaudio come from the CPU wheel index in the Dockerfile.
+speechbrain==1.0.3
+huggingface_hub==0.25.2   # speechbrain 1.0.x still passes use_auth_token, which newer hub releases dropped

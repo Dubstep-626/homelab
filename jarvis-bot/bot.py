@@ -1270,6 +1270,33 @@ VOICE_NOTE = ("This message came by voice and your reply will be spoken aloud. A
               "sentences of natural speech: no markdown, no lists, no emoji, no URLs. Say numbers naturally. "
               "Stay fully in character: spoken aloud, the dry butler delivery matters even more, so keep the aside.")
 voice_lock = asyncio.Lock()
+last_voice = {"t": 0.0, "reply": ""}
+
+ADDRESSED_PROMPT = (
+    "Mitch is talking with his microphone open. Jarvis is his AI butler that runs his homelab and answers "
+    "questions (lab, weather, news, reminders, calendar, files, general questions). Decide whether Mitch's words "
+    "are meant for Jarvis: a question or request for an assistant, or a follow-up to what Jarvis just said. "
+    "Talking to someone else in the room, on the phone, to a child or pet, singing, or thinking aloud is NOT for "
+    "Jarvis. Answer with exactly one word: yes or no.")
+
+
+async def addressed_to_jarvis(text: str) -> bool:
+    """Open-mic gate: a tiny think-off model call (~0.3-0.8 s). Fails open so a model hiccup never eats a command."""
+    ago = asyncio.get_running_loop().time() - last_voice["t"]
+    ctx = (f"Jarvis last spoke {ago:.0f} seconds ago and said: \"{last_voice['reply'][:200]}\"\n"
+           if last_voice["t"] and ago < 120 else "")
+    payload = {"model": MODEL, "stream": False, "think": False, "options": {"num_predict": 3, "temperature": 0},
+               "messages": [{"role": "system", "content": ADDRESSED_PROMPT},
+                            {"role": "user", "content": f"{ctx}Mitch said: \"{text}\"\nFor Jarvis?"}]}
+    try:
+        async with session.post(f"{OLLAMA}/api/chat", json=payload, timeout=T(15)) as r:
+            ans = ((await r.json()).get("message", {}).get("content", "") or "").strip().lower()
+        ans = re.sub(r"<think>.*?</think>", "", ans, flags=re.S).strip()
+        log.info("addressed? %r -> %r", text[:80], ans)
+        return not ans.startswith("no")
+    except Exception as e:
+        log.warning("addressed check failed (%s); treating as addressed", e)
+        return True
 api_started = False
 
 
@@ -1282,10 +1309,18 @@ async def api_ask(req):
     text = str(data.get("text", "")).strip()
     if not text:
         return web.json_response({"reply": ""})
+    open_mic = bool(data.get("open_mic"))
     if await gaming_mode():
-        return web.json_response({"reply": GAMING_MSG})
+        # open mic while gaming: stay quiet rather than answering game chatter
+        return web.json_response({"reply": "", "ignored": True} if open_mic else {"reply": GAMING_MSG})
+    if open_mic:
+        if not await ollama_up():
+            return web.json_response({"reply": "", "ignored": True})   # never wake vult for unprompted speech
+        if not await addressed_to_jarvis(text):
+            return web.json_response({"reply": "", "ignored": True})
     quick = await shortcut(text)
     if quick is not None:
+        last_voice.update(t=asyncio.get_running_loop().time(), reply=quick)
         return web.json_response({"reply": quick})
     async with voice_lock:
         if not await ollama_up() and not await wake_and_wait():
@@ -1295,6 +1330,7 @@ async def api_ask(req):
         except Exception as e:
             log.exception("voice ask failed")
             reply = f"Something broke on my end: {type(e).__name__}."
+    last_voice.update(t=asyncio.get_running_loop().time(), reply=reply)
     ch = client.get_channel(CHANNEL_ID)
     if ch and os.getenv("VOICE_ECHO", "1") == "1":
         try:

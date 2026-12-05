@@ -14,9 +14,19 @@ const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const OWNER = process.env.JARVIS_OWNER_ID;
 const GUILD = process.env.JARVIS_GUILD_ID;
 const BOT = process.env.BOT_URL || 'http://jarvis-bot:8099';
-const SPEECH = process.env.SPEECH_URL || 'http://jarvis-speech:8000';
+const SPEECH = process.env.SPEECH_URL || 'http://jarvis-speech:8000';   // M920q: CPU STT fallback + voice profile
+// STT endpoints in order: vult's GPU Whisper first, then the M920q CPU one.
+const STT_URLS = (process.env.STT_URLS || SPEECH).split(',').map((u) => u.trim()).filter(Boolean);
 const WAKE = (process.env.WAKE_WORD || 'jarvis').toLowerCase();
 const REQUIRE_WAKE = (process.env.REQUIRE_WAKE_WORD || 'true') === 'true';
+// Speaker verification: only Mitch's voice gets through once he has enrolled ("Jarvis, learn my voice").
+// Until then the wake word stays required, even with REQUIRE_WAKE_WORD=false.
+const SPEAKER_GATE = (process.env.SPEAKER_GATE || 'true') === 'true';
+const SPEAKER_MIN = parseFloat(process.env.SPEAKER_MIN || '0.30');
+const NO_SPEECH_MAX = parseFloat(process.env.NO_SPEECH_MAX || '0.6');   // Whisper thinks it wasn't speech
+const LOGPROB_MIN = parseFloat(process.env.LOGPROB_MIN || '-1.0');      // Whisper wasn't sure what it heard
+const COOLDOWN_MS = parseInt(process.env.COOLDOWN_MS || '800', 10);     // ignore audio right after Jarvis talks (speaker echo)
+const ENROLL_SAMPLES = parseInt(process.env.ENROLL_SAMPLES || '8', 10);
 const SILENCE_MS = parseInt(process.env.SILENCE_MS || '1200', 10);
 const TTS_ENGINE = (process.env.TTS_ENGINE || 'kokoro').toLowerCase();
 const KOKORO_URLS = (process.env.KOKORO_URLS || process.env.KOKORO_URL || 'http://kokoro:8880').split(',').map((u) => u.trim()).filter(Boolean);
@@ -34,6 +44,12 @@ player.on('error', (e) => log('player error:', e.message));
 
 let busy = false;
 let armedUntil = 0;
+let lastSpokeEnd = 0;          // when Jarvis finished talking
+let paused = false;            // "Jarvis, stop listening"
+let enrolling = null;          // { until, start } while learning Mitch's voice
+let voiceProfile = { enrolled: false, samples: 0, ready: false };
+// Whisper's favourite hallucinations on silence/noise
+const JUNK = /^(thank you\.?|thanks for watching!?|you|bye\.?|\.+|okay\.?|uh+|um+|hmm+|so\.?)$/i;
 
 // ---------- audio helpers ----------
 function pcmToWav(pcm, rate = 48000, channels = 2) {
@@ -128,15 +144,58 @@ async function say(text, lap = {}) {
   player.play(createAudioResource(Readable.from([ogg]), { inputType: StreamType.OggOpus }));
   await entersState(player, AudioPlayerStatus.Playing, 10_000).catch(() => {});
   await entersState(player, AudioPlayerStatus.Idle, 180_000).catch(() => {});
+  lastSpokeEnd = Date.now();
 }
 
-// Returns the command text, '' if only the wake word was said, or null to ignore.
+// ---------- speech-to-text with GPU -> CPU fallback ----------
+const sttDown = new Map();   // url -> time it last failed (skip it for 30 s)
+async function stt(wav) {
+  let lastErr = null;
+  for (const url of STT_URLS) {
+    if (Date.now() - (sttDown.get(url) || 0) < 30_000 && url !== STT_URLS[STT_URLS.length - 1]) continue;
+    try {
+      const r = await fetch(`${url}/stt`, {
+        method: 'POST', headers: { 'content-type': 'audio/wav' }, body: wav,
+        signal: AbortSignal.timeout(url === STT_URLS[STT_URLS.length - 1] ? 60_000 : 15_000),
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return { ...(await r.json()), via: url };
+    } catch (e) {
+      sttDown.set(url, Date.now());
+      lastErr = e;
+      log(`stt ${url} failed: ${e.message}`);
+    }
+  }
+  throw lastErr || new Error('no STT endpoint');
+}
+
+async function speaker(path, wav) {
+  try {
+    const r = await fetch(`${SPEECH}${path}`, {
+      method: wav ? 'POST' : 'GET', headers: wav ? { 'content-type': 'audio/wav' } : {},
+      body: wav, signal: AbortSignal.timeout(10_000),
+    });
+    return await r.json();
+  } catch (e) {
+    log(`speaker ${path} failed: ${e.message}`);
+    return null;
+  }
+}
+
+async function refreshProfile() {
+  const s = await speaker('/speaker');
+  if (s) voiceProfile = { enrolled: !!s.enrolled, samples: s.samples || 0, ready: !!s.ready };
+  log(`voice profile: ${JSON.stringify(voiceProfile)}`);
+}
+
+// Returns { cmd, wake } - cmd '' if only the wake word was said - or null to ignore.
 function extractCommand(text) {
   const t = text.trim();
   if (!t) return null;
   const re = new RegExp(`^(?:.*?\\b)?(?:hey|ok|okay|yo)?[\\s,]*${WAKE}\\b[\\s,.!?:-]*`, 'i');
-  if (re.test(t)) return t.replace(re, '').trim();
-  if (!REQUIRE_WAKE || Date.now() < armedUntil) return t;
+  if (re.test(t)) return { cmd: t.replace(re, '').trim(), wake: true };
+  const needWake = REQUIRE_WAKE || paused || (SPEAKER_GATE && !voiceProfile.enrolled);
+  if (!needWake || Date.now() < armedUntil) return { cmd: t, wake: false };
   return null;
 }
 
@@ -151,19 +210,67 @@ async function handleUtterance(pcm) {
   try {
     let wav;
     try { wav = await cleanMic(pcm); } catch (e) { log('mic filter failed, sending raw:', e.message); wav = pcmToWav(pcm); }
-    const sttRes = await fetch(`${SPEECH}/stt`, {
-      method: 'POST', headers: { 'content-type': 'audio/wav' },
-      body: wav, signal: AbortSignal.timeout(60_000),
-    });
-    if (!sttRes.ok) throw new Error(`stt HTTP ${sttRes.status}: ${(await sttRes.text()).slice(0, 200)}`);
-    const { text = '' } = await sttRes.json();
+    const seconds = pcm.length / 192000;
+
+    // Learning his voice: every utterance in the window becomes a sample (no STT gate needed).
+    if (enrolling) {
+      if (Date.now() > enrolling.until) {
+        enrolling = null;
+      } else if (seconds >= 1.5) {
+        const r = await speaker('/speaker/enroll', wav);
+        log(`enroll sample -> ${JSON.stringify(r)}`);
+        if (r && (r.samples - enrolling.start >= ENROLL_SAMPLES || r.samples >= 40)) {
+          enrolling = null;
+          await refreshProfile();
+          await say("Got it, sir. I know your voice now; anyone else in the room can save their breath.");
+        }
+        return;
+      }
+    }
+
+    // STT and speaker check run in parallel
+    const [heard, spk] = await Promise.all([
+      stt(wav),
+      SPEAKER_GATE && voiceProfile.enrolled ? speaker('/speaker/verify', wav) : Promise.resolve(null),
+    ]);
+    const text = (heard.text || '').trim();
     lap.stt = Date.now() - t0;
-    log('heard:', JSON.stringify(text));
-    const cmd = extractCommand(text);
-    if (cmd === null) return;
-    if (cmd === '' || /^[.!?]*$/.test(cmd)) {
+    const score = spk && typeof spk.score === 'number' ? spk.score : null;
+    log(`heard: ${JSON.stringify(text)} | no_speech ${heard.no_speech} logprob ${heard.logprob} | speaker ${score ?? '-'} | via ${heard.via}`);
+
+    if (!text || JUNK.test(text)) return;
+    if (heard.no_speech > NO_SPEECH_MAX || heard.logprob < LOGPROB_MIN) { log('ignored: low-confidence transcript'); return; }
+    if (score !== null && score < SPEAKER_MIN) { log(`ignored: not Mitch's voice (${score} < ${SPEAKER_MIN})`); return; }
+
+    // Voice-control commands (handled here, never sent to the brain)
+    if (/\b(learn|enrol+|train|memori[sz]e)\b.{0,15}\bmy voice\b/i.test(text)) {
+      enrolling = { until: Date.now() + 60_000, start: voiceProfile.samples };
+      await say("Very well, sir. Talk to me for half a minute: read something aloud, describe your day, anything. I'll tell you when I have it.");
+      return;
+    }
+    if (/\b(forget|reset|delete)\b.{0,15}\bmy voice\b/i.test(text)) {
+      await speaker('/speaker/reset', Buffer.alloc(0));
+      await refreshProfile();
+      await say("Done, sir. Your voice profile is gone; I'll need the wake word again until you teach me.");
+      return;
+    }
+    const ex = extractCommand(text);
+    if (ex === null) return;
+    if (/\b(stop listening|go to sleep|mute yourself|stand by)\b/i.test(ex.cmd)) {
+      paused = true;
+      await say("Standing by, sir. Say my name and 'wake up' when you need me.");
+      return;
+    }
+    if (paused) {
+      if (ex.wake && /\b(wake up|start listening|i need you|you there)\b/i.test(ex.cmd)) {
+        paused = false;
+        await say('At your service, sir.');
+      }
+      return;
+    }
+    if (ex.cmd === '' || /^[.!?]*$/.test(ex.cmd)) {
       armedUntil = Date.now() + 10_000;
-      await say('Yes?');
+      await say('Yes, sir?');
       return;
     }
     armedUntil = 0;
@@ -172,17 +279,18 @@ async function handleUtterance(pcm) {
     if (!brain.up) await say('One moment, I need to wake up the X570.');
     const res = await fetch(`${BOT}/ask`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text: cmd }), signal: AbortSignal.timeout(290_000),
+      // open_mic: no wake word was said, so the bot first checks the words were meant for Jarvis
+      body: JSON.stringify({ text: ex.cmd, open_mic: !ex.wake }), signal: AbortSignal.timeout(290_000),
     });
-    const { reply } = await res.json();
+    const { reply, ignored } = await res.json();
     lap.llm = Date.now() - t0 - lap.stt;
+    if (ignored) { log(`ignored: not addressed to Jarvis (${lap.llm} ms check)`); return; }
     log('reply:', JSON.stringify(reply));
-    const t1 = Date.now();
     await say(reply || "I didn't get an answer.", lap);
     log(`timing: stt ${lap.stt}ms | llm ${lap.llm}ms | tts ${lap.tts}ms | total-to-voice ${lap.stt + lap.llm + lap.tts}ms (+${SILENCE_MS}ms silence wait)`);
   } catch (e) {
     log('utterance failed:', e.message);
-    await say('Sorry, something went wrong on my end.').catch(() => {});
+    await say('Apologies, sir, something went wrong on my end.').catch(() => {});
   } finally {
     busy = false;
   }
@@ -193,6 +301,7 @@ function listen(connection) {
   receiver.speaking.on('start', (userId) => {
     log(`speaking start: ${userId}${userId === OWNER ? ' (owner)' : ''} busy=${busy} sub=${receiver.subscriptions.has(userId)}`);
     if (userId !== OWNER || busy || receiver.subscriptions.has(userId)) return;
+    if (Date.now() - lastSpokeEnd < COOLDOWN_MS) return;   // his mic picking up Jarvis through the speakers
     const opus = receiver.subscribe(userId, { end: { behavior: EndBehaviorType.AfterSilence, duration: SILENCE_MS } });
     const decoder = new prism.opus.Decoder({ rate: 48000, channels: 2, frameSize: 960 });
     const chunks = [];
@@ -250,6 +359,8 @@ client.on(Events.VoiceStateUpdate, (oldState, newState) => {
 
 client.once(Events.ClientReady, async () => {
   log(`voice logged in as ${client.user.tag}; following owner ${OWNER}`);
+  log(`stt: ${STT_URLS.join(' -> ')} | wake word ${REQUIRE_WAKE ? 'required' : 'off'} | speaker gate ${SPEAKER_GATE ? `on (min ${SPEAKER_MIN})` : 'off'}`);
+  await refreshProfile();
   const guild = client.guilds.cache.get(GUILD);
   const vs = guild && guild.voiceStates.cache.get(OWNER);
   if (vs && vs.channel) join(vs.channel);
@@ -259,7 +370,8 @@ require('node:http').createServer((req, res) => {
   const conn = GUILD ? getVoiceConnection(GUILD) : null;
   const ok = client.isReady();
   res.writeHead(ok ? 200 : 503, { 'content-type': 'application/json' });
-  res.end(JSON.stringify({ discord: ok, in_voice: !!conn, voice_state: conn ? conn.state.status : null, busy }));
+  res.end(JSON.stringify({ discord: ok, in_voice: !!conn, voice_state: conn ? conn.state.status : null, busy, paused,
+    enrolling: !!enrolling, voice_profile: voiceProfile }));
 }).listen(8098);
 
 client.login(TOKEN);

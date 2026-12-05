@@ -44,8 +44,9 @@ services:
     container_name: jarvis-speech
     restart: unless-stopped
     environment:
-      - WHISPER_MODEL=small.en
+      - WHISPER_MODEL=small.en              # CPU fallback; vult's GPU Whisper (host/x570/stt-run.sh) is tried first
       - PIPER_VOICE=en_GB-alan-medium
+      - ENABLE_SPEAKER=1                    # voice profile + verification ("Jarvis, learn my voice")
       - TZ=America/Chicago
     volumes:
       - jarvis-models:/models
@@ -72,7 +73,10 @@ services:
       - JARVIS_OWNER_ID=${JARVIS_OWNER_ID}
       - JARVIS_GUILD_ID=1556147688309788692
       - WAKE_WORD=jarvis
-      - REQUIRE_WAKE_WORD=true
+      - REQUIRE_WAKE_WORD=false             # open mic, but only once a voice profile exists (else wake word still needed)
+      - STT_URLS=http://192.168.0.24:8010,http://jarvis-speech:8000
+      - SPEAKER_GATE=true
+      - SPEAKER_MIN=0.30                    # tune from "speaker <score>" in docker logs jarvis-voice
       - TTS_ENGINE=kokoro
       - KOKORO_URLS=http://192.168.0.24:8880,http://kokoro:8880
       - KOKORO_VOICE=bm_lewis
