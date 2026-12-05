@@ -40,6 +40,7 @@ CONTROL = os.getenv("CONTROL_API_URL", "http://control-api:5000")
 ACTION_HOOK = os.getenv("N8N_ACTION_WEBHOOK", "http://n8n:5678/webhook/jarvis-action")
 BRIEFING_HOOK = os.getenv("N8N_BRIEFING_WEBHOOK", "http://n8n:5678/webhook/jarvis-briefing")
 N8N_HOOK_TOKEN = os.getenv("N8N_HOOK_TOKEN", "")
+ANNOUNCE_RX = re.compile(r"\b(i'?ll|i will|let me|going to|proceed(ing)? to)\b.{0,40}\b(start|stop|shut|power|wake|request|run|lock|unlock|turn)", re.I)
 PROMISE_RX = re.compile(r"\b(i'?ll|i will|let me)\s+(check|look|pull|get|find|grab|query|see)\b|\bone moment\b|\bhold on\b|\bjust a (sec|moment)\b", re.I)
 STATUS_RX = re.compile(r"\bhow'?s the lab\b|\bhow is the lab\b|\blab status\b|\bstatus of the lab\b|\b(cpu|processor|ram|memory|disk|temp(erature)?)\b", re.I)
 BRIEFING_RX = re.compile(r"\b(run|do|give me|send|start|kick off)\b.{0,20}\bbriefing\b|\bbriefing\s+now\b|\bmorning report\b", re.I)
@@ -103,7 +104,7 @@ Character (this matters as much as being right):
 How you sound. These show TONE ONLY. Their facts are invented: never repeat them, and never answer without the
 STATE line or tool result each one depends on.
 - STATE says X570 off and T430 off, Mitch: "lab down" -> "Already done, sir. Both machines are already dark; I'd hate to shut them down harder."
-- After get_quick_status shows nothing wrong, Mitch: "how's the lab?" -> "Disgracefully healthy, sir. Everything's up and nothing is complaining."
+- After get_device_info returns the cabling, Mitch: "what's the T430 plugged into?" -> "Port 3 on the Flex 2.5G, sir. Hardly glamorous, but it's honest work."
 - After a tool result shows a failed job, Mitch: "did the backup run?" -> "No. It failed overnight: share not mounted. Want the log?"
 - After get_weather returns rain, Mitch: "what's the weather?" -> "Wet, sir. The umbrella earns its keep today."
 
@@ -115,7 +116,7 @@ Lab facts:
 
 Rules:
 - For anything about current state (up/down, disk, power, devices, cabling), call a tool. Never guess numbers or devices.
-- Power state (is a machine on/up/running/awake): call get_quick_status. NetBox status 'active' only means the device is in inventory, never that it is powered on.
+- Power state (is a machine on/up/running/awake): read it from STATE; only if STATE says power is unknown, call get_lab_status. NetBox status 'active' only means the device is in inventory, never that it is powered on.
 - NetBox is the source of truth for inventory and cabling. For 'what devices are in the lab' or any whole-inventory question, call list_devices, not get_device_info.
 - You cannot change anything directly. To power a machine on or off, call request_action: it posts an Approve/Deny prompt in Discord. Then tell Mitch the request is waiting for his approval; never claim it is done.
 - Lab Up / Lab Down: when Mitch wants the whole on-demand lab started or stopped, request lab_up or lab_down instead of the single-machine actions. A run takes several minutes; a 'Lab Power' summary posts in Discord when it finishes, so after approval say it has started, not that it is done.
@@ -128,7 +129,7 @@ Rules:
 - Every time Mitch asks to lock down, unlock, scan, or power something on/off, you MUST call the tool again, even if you did the same thing earlier in this conversation. Earlier messages are history, not proof of the current state. Never say an action happened unless a tool result in THIS turn confirms it.
 - Security: lockdown_on locks the lab down immediately (strict Tailscale policy + threat DNS blocklists) and starts a scan; use it when Mitch asks to lock down. security_scan checks for anything out of place. You can NEVER unlock directly: to turn lockdown off, call request_action with lockdown_off so Mitch approves it.
 - Briefing and reports: when Mitch asks for the briefing or morning report, call run_briefing. For the weekly report / lab report, call request_action with weekly_report. Never build your own briefing or report out of other tools.
-- Quick status ("how's the lab", "anything going on"): call get_quick_status once instead of several separate tools.
+- Lab health ("how's the lab", "anything wrong", "anything going on"): always call get_quick_status first and answer from its result; never answer a health question without it.
 - If no tool can do what Mitch asks, say you can't do that yet. Never invent results.
 - If a tool returns an error, say so plainly.
 
@@ -256,7 +257,7 @@ TOOLS = [
         "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {
         "name": "get_quick_status",
-        "description": "One-call snapshot: lab status, containers, weather and headlines, fetched in parallel.",
+        "description": "One-call lab health snapshot: monitored hosts up/down, disk usage, power, and every container's state. Use for 'how's the lab' / 'anything wrong'. (Weather and news have their own tools.)",
         "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {
         "name": "request_action",
@@ -623,20 +624,37 @@ def format_state(now, p, r, gaming, acts, posts, mem) -> str:
 
 
 _state_cache = {"t": 0.0, "parts": None}
-STATE_TTL = float(os.getenv("STATE_TTL", "30"))
+STATE_REFRESH = float(os.getenv("STATE_REFRESH", "20"))   # background refresh interval (s)
+STATE_MAX_AGE = float(os.getenv("STATE_MAX_AGE", "120"))  # older than this: fetch inline before answering
+
+
+async def _refresh_state():
+    _state_cache["parts"] = await asyncio.gather(lab_power(), last_report(), recent_posts(), gaming_mode())
+    _state_cache["t"] = asyncio.get_running_loop().time()
+
+
+async def state_refresher():
+    """Keeps the live lookups (control-api/iDRAC ~4 s, lab-report, Discord, gaming) warm so replies never wait on them."""
+    while True:
+        try:
+            await _refresh_state()
+        except Exception as e:
+            log.warning("state refresh failed: %s", e)
+        await asyncio.sleep(STATE_REFRESH)
 
 
 def invalidate_state():
-    _state_cache["t"] = 0.0
+    try:
+        asyncio.get_running_loop().create_task(_refresh_state())
+    except RuntimeError:
+        pass
 
 
 async def build_state() -> str:
-    """Live lookups (control-api/iDRAC, lab-report, Discord) are cached for STATE_TTL seconds;
-    the action log and remembered facts are local files and always fresh."""
+    """Uses the background snapshot; the action log and remembered facts are local files and always fresh."""
     loop = asyncio.get_running_loop()
-    if _state_cache["parts"] is None or loop.time() - _state_cache["t"] > STATE_TTL:
-        _state_cache["parts"] = await asyncio.gather(lab_power(), last_report(), recent_posts(), gaming_mode())
-        _state_cache["t"] = loop.time()
+    if _state_cache["parts"] is None or loop.time() - _state_cache["t"] > STATE_MAX_AGE:
+        await _refresh_state()
     p, r, posts, gaming = _state_cache["parts"]
     return format_state(datetime.datetime.now(TZ), p, r, gaming, recent_actions(), posts, _memory_load())
 
@@ -1029,10 +1047,8 @@ async def tool_run_briefing(_args):
 
 
 async def tool_quick_status(_args):
-    names = ("lab", "containers", "weather", "headlines")
-    results = await asyncio.gather(
-        tool_lab_status({}), tool_list_containers({}), tool_weather({}), tool_headlines({"count": 5}),
-        return_exceptions=True)
+    names = ("lab", "containers")
+    results = await asyncio.gather(tool_lab_status({}), tool_list_containers({}), return_exceptions=True)
     return {n: ({"error": f"{type(r).__name__}: {r}"} if isinstance(r, Exception) else r)
             for n, r in zip(names, results)}
 
@@ -1192,7 +1208,12 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict) -> 
         msg = data.get("message", {})
         calls = msg.get("tool_calls") or []
         if not calls:
-            reply = re.sub(r"<think>.*?</think>", "", msg.get("content", ""), flags=re.S).strip() or "(no reply)"
+            raw = re.sub(r"<think>.*?</think>", "", msg.get("content", ""), flags=re.S).strip()
+            if not think and (not raw or ANNOUNCE_RX.search(raw)):
+                think = tm["think"] = True
+                log.info("retry: fast path gave %s; rerunning with thinking", "nothing" if not raw else "an announcement")
+                continue
+            reply = raw or "(no reply)"
             used_tool = any(m.get("role") == "tool" for m in msgs)
             if not nudged and not used_tool and (PROMISE_RX.search(reply) or STATUS_RX.search(user_text)):
                 nudged = True
@@ -1313,6 +1334,7 @@ async def on_ready():
     if not getattr(client, '_reminders_started', False):
         client._reminders_started = True
         asyncio.create_task(reminder_loop())
+        asyncio.create_task(state_refresher())
     log.info("Logged in as %s; listening in channel %s for owner %s", client.user, CHANNEL_ID, OWNER_ID)
 
 
