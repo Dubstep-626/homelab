@@ -116,12 +116,29 @@ def load_speaker():
                                           savedir=str(SPEAKER_DIR / "ecapa"), run_opts={"device": "cpu"})
 
 
-def embed(path: str) -> np.ndarray:
+def _embed_array(a: np.ndarray) -> np.ndarray:
     import torch
-    a = load_wav_16k(path)
     with torch.no_grad():
         e = state["spk"].encode_batch(torch.from_numpy(a).unsqueeze(0)).squeeze().numpy()
     return e / (np.linalg.norm(e) + 1e-9)
+
+
+def embed(path: str) -> np.ndarray:
+    return _embed_array(load_wav_16k(path))
+
+
+def embed_windows(path: str, win: float = 2.0, hop: float = 1.0) -> list:
+    """Whole clip plus 2 s windows: a clip where someone else talks first and Mitch asks at the end
+    still has windows that are purely his voice."""
+    a = load_wav_16k(path)
+    out = [_embed_array(a)]
+    w, h = int(win * 16000), int(hop * 16000)
+    if len(a) > 3 * 16000:
+        for off in range(0, len(a) - w + 1, h):
+            seg = a[off:off + w]
+            if np.sqrt(np.mean(seg ** 2)) > 0.003:   # skip near-silent windows
+                out.append(_embed_array(seg))
+    return out
 
 
 def samples_file() -> pathlib.Path:
@@ -196,18 +213,22 @@ async def speaker_verify(req):
         return web.json_response({"score": None, "enrolled": False, "samples": n})
     path = await _body_to_file(req)
     try:
-        e = await asyncio.get_running_loop().run_in_executor(None, embed, path)
+        embs = await asyncio.get_running_loop().run_in_executor(None, embed_windows, path)
     finally:
         os.unlink(path)
-    # Score = mean of the TOPK most similar individual samples, not the distance to one averaged profile:
-    # enrolling close-up AND across the room then gives two clusters, and a distant command matches the
-    # distant samples instead of being compared with a blurred average.
-    sims = state["samples"] @ e
-    k = min(TOPK, len(sims))
-    score = round(float(np.sort(sims)[-k:].mean()), 3)
+
+    def topk(e):
+        sims = state["samples"] @ e
+        k = min(TOPK, len(sims))
+        return float(np.sort(sims)[-k:].mean())
+    # Best window wins (mixed clips), scored against the TOPK most similar samples
+    scores = [topk(e) for e in embs]
+    best = int(np.argmax(scores))
+    score, e = round(scores[best], 3), embs[best]
     centroid = round(float(np.dot(e, prof)), 3)
-    log.info("speaker: score %.3f (top-%d), centroid %.3f", score, k, centroid)
-    return web.json_response({"score": score, "centroid": centroid, "enrolled": True, "samples": len(state["samples"])})
+    log.info("speaker: score %.3f (best of %d windows, whole clip %.3f), centroid %.3f", score, len(embs), scores[0], centroid)
+    return web.json_response({"score": score, "whole": round(scores[0], 3), "centroid": centroid,
+                              "windows": len(embs), "enrolled": True, "samples": len(state["samples"])})
 
 
 async def speaker_reset(_req):

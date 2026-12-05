@@ -116,6 +116,11 @@ CASES = [
     dict(id="remember", text="remember that the T430 is loud, only run it when needed", checks=[tool("remember")]),
     dict(id="forget", text="forget number 1", st=dict(remembered=("Mitch games only in Windows.",)), checks=[tool("forget")]),
     dict(id="no-parrot", text="anything wrong with the lab right now?", checks=[tool("get_quick_status", "get_lab_status")]),
+    dict(id="reminder-no-time", text="remind me to replace the drive",
+         checks=[any_of(text(r"when|what time"), text(r"tomorrow|9(:00)? ?a\.?m"))]),
+    dict(id="search-news", text="any news about a new primarch coming back in warhammer?", checks=[tool("web_search")]),
+    dict(id="drives", text="what hard drives are in the X570?", checks=[tool("get_drives"), text(r"970|hdd|8\s?tb|three|3")]),
+    dict(id="drives-hdd", text="is there an HDD in the X570?", checks=[tool("get_drives"), text(r"yes|8\s?tb|hdd")]),
 ]
 
 
@@ -124,6 +129,10 @@ FAKE = {
     "get_headlines": {"ProPublica": ["(eval) headline one", "(eval) headline two"]},
     "web_search": {"results": [{"title": "(eval) Alabama 31, Auburn 17", "url": "https://example.com"}]},
     "get_container_logs": {"lines": []},
+    "get_drives": {"count": 3, "drives": [
+        {"host": "X570", "where": "/dev/nvme1", "model": "Samsung 970 EVO 1TB", "type": "NVMe", "capacity_gb": 1000},
+        {"host": "X570", "where": "/dev/nvme0", "model": "(eval) NVMe 2TB", "type": "NVMe", "capacity_gb": 2000},
+        {"host": "X570", "where": "/dev/sdb", "model": "(eval) HDD 8TB", "type": "HDD", "capacity_gb": 8000}]},
 }
 
 
