@@ -101,9 +101,11 @@ def load_wav_16k(path: str) -> np.ndarray:
 def transcribe(path: str) -> dict:
     segs, _info = state["whisper"].transcribe(load_wav_16k(path), language="en", beam_size=BEAM,
                                               vad_filter=True, initial_prompt=HINT,
-                                              condition_on_previous_text=False)
+                                              condition_on_previous_text=False, word_timestamps=True)
     segs = list(segs)
-    return {"text": " ".join(s.text.strip() for s in segs).strip(),
+    # per-word timings let jarvis-voice drop words spoken in windows that aren't Mitch's voice
+    words = [{"s": round(w.start, 2), "e": round(w.end, 2), "w": w.word} for s in segs for w in (s.words or [])]
+    return {"text": " ".join(s.text.strip() for s in segs).strip(), "words": words,
             "no_speech": round(max((s.no_speech_prob for s in segs), default=1.0), 3),
             "logprob": round(sum(s.avg_logprob for s in segs) / len(segs), 3) if segs else -9.0}
 
@@ -128,16 +130,16 @@ def embed(path: str) -> np.ndarray:
 
 
 def embed_windows(path: str, win: float = 2.0, hop: float = 1.0) -> list:
-    """Whole clip plus 2 s windows: a clip where someone else talks first and Mitch asks at the end
-    still has windows that are purely his voice."""
+    """[(start_s, end_s, embedding)]: the whole clip first, then 2 s windows. A clip where someone else
+    talks first and Mitch asks at the end still has windows that are purely his voice."""
     a = load_wav_16k(path)
-    out = [_embed_array(a)]
+    out = [(0.0, len(a) / 16000, _embed_array(a))]
     w, h = int(win * 16000), int(hop * 16000)
     if len(a) > 3 * 16000:
         for off in range(0, len(a) - w + 1, h):
             seg = a[off:off + w]
             if np.sqrt(np.mean(seg ** 2)) > 0.003:   # skip near-silent windows
-                out.append(_embed_array(seg))
+                out.append((off / 16000, (off + w) / 16000, _embed_array(seg)))
     return out
 
 
@@ -222,13 +224,15 @@ async def speaker_verify(req):
         k = min(TOPK, len(sims))
         return float(np.sort(sims)[-k:].mean())
     # Best window wins (mixed clips), scored against the TOPK most similar samples
-    scores = [topk(e) for e in embs]
+    scores = [topk(e) for _s, _e, e in embs]
     best = int(np.argmax(scores))
-    score, e = round(scores[best], 3), embs[best]
+    score, e = round(scores[best], 3), embs[best][2]
     centroid = round(float(np.dot(e, prof)), 3)
     log.info("speaker: score %.3f (best of %d windows, whole clip %.3f), centroid %.3f", score, len(embs), scores[0], centroid)
     return web.json_response({"score": score, "whole": round(scores[0], 3), "centroid": centroid,
-                              "windows": len(embs), "enrolled": True, "samples": len(state["samples"])})
+                              "windows": [{"s": round(s, 2), "e": round(t, 2), "score": round(sc, 3)}
+                                          for (s, t, _e), sc in list(zip(embs, scores))[1:]],
+                              "enrolled": True, "samples": len(state["samples"])})
 
 
 async def speaker_reset(_req):

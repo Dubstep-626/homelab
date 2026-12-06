@@ -28,6 +28,8 @@ const WAKE_SPEAKER_MIN = parseFloat(process.env.WAKE_SPEAKER_MIN || '0.20');
 const NO_SPEECH_MAX = parseFloat(process.env.NO_SPEECH_MAX || '0.6');   // Whisper thinks it wasn't speech
 const LOGPROB_MIN = parseFloat(process.env.LOGPROB_MIN || '-1.0');      // Whisper wasn't sure what it heard
 const COOLDOWN_MS = parseInt(process.env.COOLDOWN_MS || '800', 10);     // ignore audio right after Jarvis talks (speaker echo)
+// Mixed clips (Mitch + TV/someone else): words spoken in 2 s windows scoring below this are dropped
+const TRIM_BELOW = parseFloat(process.env.TRIM_BELOW || '0.22');
 const ENROLL_SAMPLES = parseInt(process.env.ENROLL_SAMPLES || '12', 10);   // 3 s chunks -> ~36 s of talking
 const ENROLL_WINDOW_MS = parseInt(process.env.ENROLL_WINDOW_MS || '120000', 10);
 const SILENCE_MS = parseInt(process.env.SILENCE_MS || '1200', 10);
@@ -191,6 +193,26 @@ async function refreshProfile() {
   log(`voice profile: ${JSON.stringify(voiceProfile)}`);
 }
 
+// Keep only the words spoken while Mitch's voice was present. Each word is scored by the best 2 s speaker
+// window covering its middle; words where every covering window is clearly someone else (< TRIM_BELOW)
+// are dropped. Short clips (no windows), or clips where nothing would be dropped, pass through unchanged.
+function trimToMitch(text, words, windows) {
+  if (!Array.isArray(words) || !words.length || !Array.isArray(windows) || windows.length < 2) return text;
+  let dropped = 0;
+  const kept = words.filter((w) => {
+    const mid = (w.s + w.e) / 2;
+    const cover = windows.filter((x) => x.s <= mid && mid <= x.e);
+    if (!cover.length) return true;                               // silence-skipped window: keep
+    const ok = Math.max(...cover.map((x) => x.score)) >= TRIM_BELOW;
+    if (!ok) dropped += 1;
+    return ok;
+  });
+  if (!dropped || !kept.length) return text;
+  const out = kept.map((w) => w.w).join('').replace(/\s+/g, ' ').trim();
+  log(`trimmed ${dropped}/${words.length} words not in Mitch's voice -> ${JSON.stringify(out)}`);
+  return out;
+}
+
 // Returns { cmd, wake } - cmd '' if only the wake word was said - or null to ignore.
 function extractCommand(text) {
   const t = text.trim();
@@ -273,7 +295,7 @@ async function handleUtterance(pcm) {
       stt(wav),
       SPEAKER_GATE && voiceProfile.enrolled ? speaker('/speaker/verify', wav) : Promise.resolve(null),
     ]);
-    const text = (heard.text || '').trim();
+    let text = (heard.text || '').trim();
     lap.stt = Date.now() - t0;
     const score = spk && typeof spk.score === 'number' ? spk.score : null;
     log(`heard: ${JSON.stringify(text)} | no_speech ${heard.no_speech} logprob ${heard.logprob} | speaker ${score ?? '-'} | via ${heard.via}`);
@@ -283,6 +305,7 @@ async function handleUtterance(pcm) {
     const saidWake = new RegExp(`\\b${WAKE}\\b`, 'i').test(text);
     const minScore = saidWake ? WAKE_SPEAKER_MIN : SPEAKER_MIN;
     if (score !== null && score < minScore) { log(`ignored: not Mitch's voice (${score} < ${minScore}${saidWake ? ', wake word' : ''})`); return; }
+    text = trimToMitch(text, heard.words, spk && spk.windows);
 
     // Voice-control commands (handled here, never sent to the brain)
     if (/\b(learn|enrol+|train|memori[sz]e)\b.{0,15}\bmy voice\b/i.test(text)) {
