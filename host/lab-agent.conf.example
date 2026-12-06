@@ -25,7 +25,9 @@ REBOOT_IF_REQUIRED=yes     # reboot after updates when a kernel/libc needs it an
 # ---------------- deus-vult (X570, Fedora) ----------------
 # COMPOSE_DIRS=""            # node-exporter runs here; add its dir if it is a compose project
 # BACKUP_UNITS=""
-# VERIFY_CMDS=("curl -fsS -m 5 http://127.0.0.1:11434/api/tags" "systemctl is-active tailscaled")
+# VERIFY_CMDS=("curl -fsS -m 5 http://127.0.0.1:11434/api/tags" "systemctl is-active tailscaled"
+#              "curl -fsS -m 5 http://192.168.0.24:8880/v1/audio/voices"                        # Kokoro (4070 Super)
+#              "curl -fsS -m 10 http://192.168.0.24:8010/health | grep -q '\"ready\": true'")  # jarvis-stt (GPU Whisper)
 
 # Shared defaults (uncomment to change):
 # SKIP_SERVICES="nut-server nut-exporter"
