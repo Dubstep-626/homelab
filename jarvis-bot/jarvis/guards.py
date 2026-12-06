@@ -14,6 +14,10 @@ SEARCH_RX = re.compile(r"\b(news|latest|recent(ly)?|any (word|inklings?|rumou?rs
                        r"how much (is|does|are)|still (alive|available|running|airing))\b", re.I)
 # Mitch doubting or correcting an answer: re-check with a tool instead of repeating it
 DOUBT_RX = re.compile(r"\bare you sure\b|\bi'?m (pretty )?sure\b|\bi think (there|it|you)\b|\bthat'?s (wrong|not right)\b|\bcheck again\b|\bdouble.?check\b|\bactually\b", re.I)
+# Plain lab-health questions: the status is fetched before the model runs, so it answers in one round
+HEALTH_RX = re.compile(r"\bhow'?s the lab\b|\bhow is the lab\b|\blab (status|health)\b|\bstatus of the lab\b|"
+                       r"\banything (wrong|broken|down|going on)\b|\bis everything (ok|okay|good|fine|running|up)\b|"
+                       r"\bhow('?s| is) everything\b", re.I)
 BRIEFING_RX = re.compile(r"\b(run|do|give me|send|start|kick off)\b.{0,20}\bbriefing\b|\bbriefing\s+now\b|\bmorning report\b", re.I)
 
 

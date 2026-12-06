@@ -238,7 +238,8 @@ async def run_case(session, case, think):
     msgs = bot.build_messages(0, case["text"], state)
     names, posted, attempted, txt, secs = [], [], [], "", 0.0
     for _ in range(4):
-        payload = {"model": bot.MODEL, "stream": False, "think": think, "tools": bot.TOOLS, "messages": msgs}
+        payload = {"model": bot.MODEL, "stream": False, "think": think, "tools": bot.select_tools(case["text"]), "messages": msgs,
+                   "options": {"num_predict": bot.MAX_TOKENS_THINK if think else bot.MAX_TOKENS}}
         t0 = time.time()
         async with session.post(f"{bot.OLLAMA}/api/chat", json=payload, timeout=aiohttp.ClientTimeout(total=300)) as resp:
             resp.raise_for_status()

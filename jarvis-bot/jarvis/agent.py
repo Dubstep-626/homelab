@@ -2,11 +2,15 @@
 import asyncio
 import datetime
 import json
+import os
 import re
 
 from .config import ACTIONS, MODEL, OLLAMA, T, TZ, log
-from .schemas import TOOLS
-from . import guards, lab_actions, lab_state, memory_store, net, registry
+from . import guards, lab_actions, lab_state, memory_store, net, registry, routing
+
+
+MAX_TOKENS = int(os.getenv("JARVIS_MAX_TOKENS", "700"))
+MAX_TOKENS_THINK = int(os.getenv("JARVIS_MAX_TOKENS_THINK", "3000"))
 
 
 async def ask(channel_id: int, user_text: str, extra_system: str = "") -> str:
@@ -30,21 +34,41 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict) -> 
     state = await lab_state.build_state()
     tm["state"] = loop.time() - t0
     msgs = lab_state.build_messages(channel_id, user_text, state, extra_system)
+    tools = routing.select_tools(user_text)
+    if guards.HEALTH_RX.search(user_text):
+        # fetch the health snapshot up front and hand it over as if the model had asked for it:
+        # one model round instead of two or three
+        t0 = loop.time()
+        snap = await registry.run_tool("get_quick_status", {})
+        tm["tools"] += loop.time() - t0
+        msgs += [{"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "get_quick_status", "arguments": {}}}]},
+                 {"role": "tool", "tool_name": "get_quick_status", "content": json.dumps(snap, default=str)[:6000]}]
+        log.info("prefetch: get_quick_status for a health question")
     think = tm["think"]
     called = set()
     nudged = False
     for _ in range(6):
         # Context length comes from the server (OLLAMA_CONTEXT_LENGTH in vult's zz-gpu.conf), so the bot,
         # the briefing and the warm-up all use the same value and Ollama never reloads the model between them.
-        payload = {"model": MODEL, "messages": msgs, "tools": TOOLS, "stream": False, "think": think}
+        # Cap output so a runaway generation (a small model stuck repeating itself) ends in seconds, not at the
+        # timeout. Thinking needs room for its reasoning; plain replies and tool calls are short.
+        payload = {"model": MODEL, "messages": msgs, "tools": tools, "stream": False, "think": think,
+                   "options": {"num_predict": MAX_TOKENS_THINK if think else MAX_TOKENS}}
         t0 = loop.time()
-        async with net.session.post(f"{OLLAMA}/api/chat", json=payload, timeout=T(300)) as r:
+        async with net.session.post(f"{OLLAMA}/api/chat", json=payload, timeout=T(180)) as r:
             r.raise_for_status()
             data = await r.json()
         tm["model"] += loop.time() - t0
         tm["rounds"] += 1
         msg = data.get("message", {})
         calls = msg.get("tool_calls") or []
+        if not calls and data.get("done_reason") == "length":
+            log.warning("runaway: reply hit the %d-token cap (think %s)", payload["options"]["num_predict"], think)
+            if not think and not tm.get("runaway_retried"):
+                tm["runaway_retried"] = True
+                think = tm["think"] = True          # one retry with reasoning usually breaks the loop
+                continue
+            msg = {**msg, "content": (msg.get("content") or "")[:1500].rstrip() + " ... (I got stuck there, sir; ask me again?)"}
         if not calls:
             raw = re.sub(r"<think>.*?</think>", "", msg.get("content", ""), flags=re.S).strip()
             if not think and (not raw or guards.ANNOUNCE_RX.search(raw)):
