@@ -385,7 +385,7 @@
         href: https://scrypted.lab.mitchthedubs.com
         description: Tapo C110 camera system (3x, local RTSP/ONVIF)
         icon: scrypted.png
-        ping: scrypted
+        ping: 192.168.0.91
 
 - Network:
     - AdGuard Home (M920q):

@@ -285,10 +285,7 @@ services:
     image: ghcr.io/koush/scrypted:latest
     container_name: scrypted
     restart: unless-stopped
-    networks:
-      - homelab
-    ports:
-      - 10443:10443
+    network_mode: host
     volumes:
       - scrypted-data:/server/volume
 
