@@ -195,8 +195,15 @@ async function refreshProfile() {
 function extractCommand(text) {
   const t = text.trim();
   if (!t) return null;
-  const re = new RegExp(`^(?:.*?\\b)?(?:hey|ok|okay|yo)?[\\s,]*${WAKE}\\b[\\s,.!?:-]*`, 'i');
-  if (re.test(t)) return { cmd: t.replace(re, '').trim(), wake: true };
+  // "Hey Jarvis, X" -> X.  "X, Jarvis?" / "X Jarvis Y" -> the sentence without the name (it used to strip
+  // everything up to the name, so "How are you doing today, Jarvis?" became an empty wake call).
+  const lead = new RegExp(`^\\s*(?:(?:hey|ok|okay|yo)[\\s,]+)?${WAKE}\\b[\\s,.!?:-]*`, 'i');
+  if (lead.test(t)) return { cmd: t.replace(lead, '').trim(), wake: true };
+  const anywhere = new RegExp(`[\\s,]*\\b(?:hey\\s+)?${WAKE}\\b[,.!?]?`, 'gi');
+  if (anywhere.test(t)) {
+    const cmd = t.replace(anywhere, ' ').replace(/\\s+([,.!?])/g, '$1').replace(/\\s{2,}/g, ' ').replace(/^[\\s,.!?-]+/, '').trim();
+    return { cmd: /^[.!?,]*$/.test(cmd) ? '' : cmd, wake: true };
+  }
   const needWake = REQUIRE_WAKE || paused || (SPEAKER_GATE && !voiceProfile.enrolled);
   if (!needWake || Date.now() < armedUntil) return { cmd: t, wake: false };
   return null;

@@ -50,15 +50,16 @@ async def api_ask(req):
     if await lab_actions.gaming_mode():
         # open mic while gaming: stay quiet rather than answering game chatter
         return web.json_response({"reply": "", "ignored": True} if open_mic else {"reply": GAMING_MSG})
+    # clear action requests ("turn off the T430") post their approval box instantly, before any model call
+    quick = await guards.shortcut(text)
+    if quick is not None:
+        last_voice.update(t=asyncio.get_running_loop().time(), reply=quick)
+        return web.json_response({"reply": quick})
     if open_mic:
         if not await lab_actions.ollama_up():
             return web.json_response({"reply": "", "ignored": True})   # never wake vult for unprompted speech
         if not await addressed_to_jarvis(text):
             return web.json_response({"reply": "", "ignored": True})
-    quick = await guards.shortcut(text)
-    if quick is not None:
-        last_voice.update(t=asyncio.get_running_loop().time(), reply=quick)
-        return web.json_response({"reply": quick})
     async with voice_lock:
         if not await lab_actions.ollama_up() and not await lab_actions.wake_and_wait():
             return web.json_response({"reply": "The X570 did not come up, so I can't think right now."})

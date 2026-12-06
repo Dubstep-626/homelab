@@ -79,7 +79,8 @@ async def precheck(action: str):
         return None, (f"Last weekly report ran {when(r['time'])}." if r["time"] else "")
     if action == "lockdown_off":
         return None, ""
-    p = await lab_power()
+    parts, age = lab_state._state_cache.get("parts"), asyncio.get_running_loop().time() - lab_state._state_cache.get("t", 0)
+    p = parts[0] if parts and parts[0] and age < 30 else await lab_power()
     if not p:
         return None, "(Couldn't read power state first.)"
     x_on, t = p.get("x570") == "Up", p.get("t430", "Unknown")
