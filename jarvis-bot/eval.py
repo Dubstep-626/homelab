@@ -22,7 +22,34 @@ import time
 
 import aiohttp
 
-import bot  # safe: bot.py only connects to Discord when run as a script
+import importlib
+import pkgutil
+
+import jarvis
+
+
+class _Jarvis:
+    """Reads names from the jarvis package and patches them everywhere they're bound, so a fake
+    lab_power / run_tool / session reaches every module that calls it."""
+    def __init__(self):
+        object.__setattr__(self, "_mods", [importlib.import_module(f"jarvis.{m.name}")
+                                           for m in pkgutil.iter_modules(jarvis.__path__)])
+
+    def __getattr__(self, name):
+        for m in self._mods:
+            if name in vars(m):
+                return vars(m)[name]
+        raise AttributeError(name)
+
+    def __setattr__(self, name, value):
+        hit = [m for m in self._mods if name in vars(m)]
+        if not hit:
+            raise AttributeError(f"no jarvis module defines {name}")
+        for m in hit:
+            setattr(m, name, value)
+
+
+bot = _Jarvis()   # the eval below was written against the old single-file bot.py
 
 
 NOW = None  # set in main() so dates in fake STATE are relative to today
@@ -207,6 +234,7 @@ async def run_case(session, case, think):
         return r
     bot.lab_power, bot.last_report = fp, fr
     state = bot.format_state(NOW, p, r, gaming, [], [], mem)
+    bot.history[0].clear()          # production-path cases leave history on channel 0
     msgs = bot.build_messages(0, case["text"], state)
     names, posted, attempted, txt, secs = [], [], [], "", 0.0
     for _ in range(4):

@@ -1,0 +1,8 @@
+"""The Discord client object (shared so other modules can post to #jarvis)."""
+import discord
+
+
+
+intents = discord.Intents.default()
+intents.message_content = True
+client = discord.Client(intents=intents)

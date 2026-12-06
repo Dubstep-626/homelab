@@ -1,0 +1,110 @@
+"""The ask loop: STATE + history -> Ollama tool calling -> guards -> reply."""
+import asyncio
+import datetime
+import json
+import re
+
+from .config import ACTIONS, MODEL, OLLAMA, T, TZ, log
+from .schemas import TOOLS
+from . import guards, lab_actions, lab_state, memory_store, net, registry
+
+
+async def ask(channel_id: int, user_text: str, extra_system: str = "") -> str:
+    quick = await guards.shortcut(user_text)
+    if quick is not None:
+        return quick
+    loop = asyncio.get_running_loop()
+    tm = {"start": loop.time(), "state": 0.0, "model": 0.0, "tools": 0.0, "rounds": 0, "think": guards.needs_thinking(user_text)}
+    try:
+        return await _ask(channel_id, user_text, extra_system, tm)
+    finally:
+        log.info("timing: state %.1fs | model %.1fs (%d rounds, think %s) | tools %.1fs | total %.1fs",
+                 tm["state"], tm["model"], tm["rounds"], "on" if tm["think"] else "off", tm["tools"],
+                 loop.time() - tm["start"])
+
+
+async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict) -> str:
+    loop = asyncio.get_running_loop()
+    hist = memory_store.history[channel_id]
+    t0 = loop.time()
+    state = await lab_state.build_state()
+    tm["state"] = loop.time() - t0
+    msgs = lab_state.build_messages(channel_id, user_text, state, extra_system)
+    think = tm["think"]
+    called = set()
+    nudged = False
+    for _ in range(6):
+        # Context length comes from the server (OLLAMA_CONTEXT_LENGTH in vult's zz-gpu.conf), so the bot,
+        # the briefing and the warm-up all use the same value and Ollama never reloads the model between them.
+        payload = {"model": MODEL, "messages": msgs, "tools": TOOLS, "stream": False, "think": think}
+        t0 = loop.time()
+        async with net.session.post(f"{OLLAMA}/api/chat", json=payload, timeout=T(300)) as r:
+            r.raise_for_status()
+            data = await r.json()
+        tm["model"] += loop.time() - t0
+        tm["rounds"] += 1
+        msg = data.get("message", {})
+        calls = msg.get("tool_calls") or []
+        if not calls:
+            raw = re.sub(r"<think>.*?</think>", "", msg.get("content", ""), flags=re.S).strip()
+            if not think and (not raw or guards.ANNOUNCE_RX.search(raw)):
+                think = tm["think"] = True
+                log.info("retry: fast path gave %s; rerunning with thinking", "nothing" if not raw else "an announcement")
+                continue
+            reply = raw or "(no reply)"
+            used_tool = any(m.get("role") == "tool" for m in msgs)
+            used_names = {m.get("tool_name") for m in msgs if m.get("role") == "tool"}
+            web_used = used_names & {"web_search", "fetch_page", "get_headlines", "get_weather", "get_calendar"}
+            if not nudged and not web_used and (guards.CLAIM_RX.search(reply) or guards.SEARCH_RX.search(user_text)):
+                nudged = True
+                log.info("nudge: %s without searching", "claimed a search" if guards.CLAIM_RX.search(reply) else "news-type question answered")
+                msgs += [{"role": "assistant", "content": reply},
+                         {"role": "user", "content": "That needs a live search: call web_search now (then fetch_page if the snippets are thin) and answer only from what it returns. If it finds nothing solid, say so."}]
+                continue
+            if not nudged and not used_tool and (guards.PROMISE_RX.search(reply) or guards.STATUS_RX.search(user_text)
+                                                 or guards.DOUBT_RX.search(user_text)):
+                nudged = True
+                log.info("nudge: model answered without a tool; asking it to call one")
+                msgs += [{"role": "assistant", "content": reply},
+                         {"role": "user", "content": "Don't announce it or answer from memory. Call the right tool now and answer from its result."}]
+                continue
+            forced = []
+            for act in guards.wanted_actions(user_text):
+                if act in called:
+                    continue
+                res = await lab_actions.tool_request_action({"action": act, "reason": f"Mitch asked: {user_text[:200]}", "_via": "guard"})
+                log.info("guard: model skipped request_action, forced %s -> %s", act, res)
+                forced.append(res.get("error") or res.get("skipped") or
+                              f"Approval box posted for: {ACTIONS[act]}. {res.get('note') + ' ' if res.get('note') else ''}"
+                              "Nothing happens until you click Approve.")
+                if "status" in res or "skipped" in res:
+                    called.add(act)
+            if forced:
+                reply = "\n".join(forced)
+            if called:
+                # Keep action turns out of history: a text-only "approval posted" reply there
+                # teaches the model to answer the next request without calling the tool.
+                return reply
+            ts = datetime.datetime.now(TZ).timestamp()
+            hist.append({"role": "user", "content": user_text, "ts": ts})
+            hist.append({"role": "assistant", "content": reply, "ts": ts})
+            memory_store._hist_save()
+            return reply
+        msgs.append(msg)
+        for c in calls:
+            fn = c.get("function", {})
+            args = fn.get("arguments") or {}
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except ValueError:
+                    args = {}
+            log.info("tool call: %s %s", fn.get("name"), args)
+            t0 = loop.time()
+            result = await registry.run_tool(fn.get("name"), args)
+            tm["tools"] += loop.time() - t0
+            if fn.get("name") == "request_action" and isinstance(result, dict) and ("status" in result or "skipped" in result):
+                called.add(args.get("action"))
+            msgs.append({"role": "tool", "tool_name": fn.get("name"),
+                         "content": json.dumps(result, default=str)[:6000]})
+    return "I went in circles calling tools. Try rephrasing that."
