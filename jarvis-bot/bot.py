@@ -48,7 +48,7 @@ async def on_message(m: discord.Message):
     if await lab_actions.gaming_mode():
         await m.reply(GAMING_MSG)
         return
-    quick = await guards.shortcut(text)
+    quick = await guards.shortcut(text, m.channel.id)
     if quick is not None:
         await m.reply(quick)
         return

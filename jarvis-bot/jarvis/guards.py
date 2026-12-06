@@ -1,8 +1,9 @@
 """Regex backstops, the instant approval shortcut, and the thinking router."""
 import re
+import time
 
 from .config import log
-from . import lab_actions, registry
+from . import lab_actions, memory_store, registry
 ANNOUNCE_RX = re.compile(r"\b(i'?ll|i will|let me|going to|proceed(ing)? to)\b.{0,40}\b(start|stop|shut|power|wake|request|run|lock|unlock|turn)", re.I)
 PROMISE_RX = re.compile(r"\b(i'?ll|i will|let me)\s+(check|look|pull|get|find|grab|query|see)\b|\bone moment\b|\bhold on\b|\bjust a (sec|moment)\b", re.I)
 STATUS_RX = re.compile(r"\bhow'?s the lab\b|\bhow is the lab\b|\blab status\b|\bstatus of the lab\b|\b(cpu|processor|ram|memory|disks?|drives?|ssds?|hdds?|nvme|storage|hardware|specs|gpus?|temp(erature)?)\b", re.I)
@@ -48,14 +49,42 @@ _LATER = re.compile(r"\b(remind|tomorrow|tonight|later|schedule|after|when|at \d
 _COND = re.compile(r"\b(if|unless|as long as|provided|assuming|depending|only when|once)\b", re.I)
 
 
+# "shut it down" right after talking about vult: "it" means the last machine mentioned.
+# "stop it" is left alone on purpose (usually means "stop talking", not "shut the server down").
+_REF = re.compile(r"\b(power on|turn on|start|boot|wake|bring up|spin up|shut ?down|power off|turn off)\s+(it|that|that one|him|her)\b|"
+                  r"\b(turn|power|shut|boot|spin|bring)\s+(it|that|him|her)\s+(on|off|down|up)\b", re.I)
+_MACHINES = [("T430", re.compile(rf"\b{_T430}\b", re.I)), ("X570", re.compile(rf"\b{_X570}\b|\bfedora\b", re.I))]
+
+
+def resolve_refs(text: str, channel_id=None, max_age: int = 600) -> str:
+    """Replace a pronoun in an action request with the machine from the last few turns.
+    Unchanged if there's no pronoun, a machine is already named, or the context is ambiguous."""
+    m = _REF.search(text)
+    if channel_id is None or not m or any(rx.search(text) for _, rx in _MACHINES) or re.search(r"\blab\b", text, re.I):
+        return text
+    now = time.time()
+    for msg in reversed(list(memory_store.history.get(channel_id, []))[-4:]):
+        if now - msg.get("ts", now) > max_age:
+            break
+        found = [name for name, rx in _MACHINES if rx.search(str(msg.get("content", "")))]
+        if len(found) > 1 or re.search(r"\blab\b", str(msg.get("content", "")), re.I):
+            return text                      # "both" / "the lab": let the model ask or pick
+        if found:
+            out = text[:m.start()] + re.sub(r"\b(that one|it|that|him|her)\b", found[0], text[m.start():], count=1, flags=re.I)
+            log.info("resolve: %r -> %r", text, out)
+            return out
+    return text
+
+
 def wanted_actions(text: str) -> list:
     if _QUESTION.search(text) or _NEGATION.search(text) or _LATER.search(text) or _COND.search(text):
         return []
     return [a for a, rx in INTENTS if rx.search(text)]
 
 
-async def shortcut(user_text: str):
+async def shortcut(user_text: str, channel_id=None):
     """Briefing / clear action requests: no LLM, no waking vult."""
+    user_text = resolve_refs(user_text, channel_id)
     if BRIEFING_RX.search(user_text) and not (_QUESTION.search(user_text) or _NEGATION.search(user_text)):
         res = await registry.tool_run_briefing({})
         return res.get("error") or res["status"]

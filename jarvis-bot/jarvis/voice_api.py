@@ -51,7 +51,7 @@ async def api_ask(req):
         # open mic while gaming: stay quiet rather than answering game chatter
         return web.json_response({"reply": "", "ignored": True} if open_mic else {"reply": GAMING_MSG})
     # clear action requests ("turn off the T430") post their approval box instantly, before any model call
-    quick = await guards.shortcut(text)
+    quick = await guards.shortcut(text, CHANNEL_ID)
     if quick is not None:
         last_voice.update(t=asyncio.get_running_loop().time(), reply=quick)
         return web.json_response({"reply": quick})

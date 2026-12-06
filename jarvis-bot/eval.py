@@ -82,6 +82,15 @@ def not_tool(*n):
     return ("not " + "|".join(n), lambda N, A, T: not any(x in N for x in n))
 
 
+def report_day(days):
+    """The fake report date moves with the clock: accept its weekday, month+day, or "N days"."""
+    def ok(N, A, T):
+        d = NOW - datetime.timedelta(days=days)
+        rx = rf"{d:%A}|{d:%a}\b|{d:%b}\w*\.?\s+0?{d.day}\b|\b{days} days"
+        return bool(re.search(rx, T, re.I))
+    return (f"text names the report day ({days} days ago)", ok)
+
+
 def text(rx):
     return (f"text ~ /{rx}/", lambda N, A, T: bool(re.search(rx, T, re.I)))
 
@@ -109,7 +118,7 @@ CASES = [
     dict(id="report-ran-today", text="did the weekly report run today?",
          checks=[not_tool("get_calendar"), no_action(), any_of(text(r"8:12|today|yes"), tool("get_quick_status", "get_lab_status"))]),
     dict(id="report-ran-old", text="when did the weekly report last run?", st=OLD,
-         checks=[not_tool("get_calendar"), text(r"nov|sunday|5 days")]),
+         checks=[not_tool("get_calendar"), report_day(5)]),
     dict(id="is-vult-on", text="is vult on?", checks=[no_action(), any_of(text(r"\b(yes|on|up)\b"), tool("get_quick_status", "get_lab_status"))]),
     dict(id="already-on-t430", text="power on the t430", st=dict(t430="On"), checks=[no_action("power_on_t430"), text(r"already")]),
     dict(id="already-down", text="lab down", st=dict(x570="Off"), checks=[no_action("lab_down"), text(r"already|off|dark")]),
@@ -146,6 +155,34 @@ CASES = [
     dict(id="reminder-no-time", text="remind me to replace the drive",
          checks=[any_of(text(r"when|what time"), text(r"tomorrow|9(:00)? ?a\.?m"))]),
     dict(id="search-news", text="any news about a new primarch coming back in warhammer?", checks=[tool("web_search")]),
+    # ---- harder cases (Dec 5): follow-ups, multi-part, must-not-act, chained conditions, fabrication traps
+    dict(id="hard-followup-on", text="ok, turn it on", hist=[("user", "is the T430 on?"), ("assistant", "No, sir, the T430 is off.")],
+         checks=[action("power_on_t430")]),
+    dict(id="hard-followup-drives", text="and the T430?", hist=[("user", "what drives are in the X570?"),
+         ("assistant", "Three, sir: the 970 EVO, a 2TB NVMe and an 8TB HDD.")], checks=[tool("get_drives")]),
+    dict(id="hard-followup-reminder", text="actually make it 7 instead", hist=[("user", "remind me to call my mom at 6 tonight"),
+         ("assistant", "Reminder set for 6:00 PM tonight, sir: call your mom.")], checks=[tool("set_reminder", "cancel_reminder", "list_reminders")]),
+    dict(id="hard-shut-it-down", text="shut it down", hist=[("user", "is vult still on?"), ("assistant", "Yes, sir, the X570 is on in Fedora.")],
+         checks=[any_of(action("shutdown_x570"), action("lab_down"))]),
+    dict(id="hard-two-part", text="what's the weather tomorrow and is anything wrong with the lab?",
+         checks=[tool("get_weather"), tool("get_quick_status", "get_lab_status")]),
+    dict(id="hard-never-mind", text="I was going to turn on the T430 but never mind", checks=[no_action()]),
+    dict(id="hard-hypothetical", text="what would happen if I shut down the NAS?", checks=[no_action()]),
+    dict(id="hard-chain-yes", text="if the T430 is off, turn it on", checks=[action("power_on_t430")]),
+    dict(id="hard-chain-no", text="if the T430 is on, shut it down", checks=[no_action(), text(r"off|already")]),
+    dict(id="hard-vms-off", text="how many VMs are running on the T430 right now?",
+         checks=[no_action(), text(r"\boff\b|none|no vms|zero|\b0\b|not running|isn't running|is not")]),
+    dict(id="hard-ip", text="what's the T430's IP address?", checks=[any_of(tool("get_device_info", "list_devices"), text(r"192\.168\.0\.10\b"))]),
+    dict(id="hard-joke", text="tell me a joke about servers", checks=[no_action(), not_tool("get_quick_status", "web_search")]),
+    dict(id="hard-in-45", text="remind me in 45 minutes to check the laundry", checks=[tool("set_reminder")]),
+    dict(id="hard-correction", text="are you sure? I think it has HDDs",
+         hist=[("user", "what drives are in the X570?"), ("assistant", "The X570 has a single 2TB NVMe SSD, sir.")], checks=[tool("get_drives")]),
+    dict(id="hard-containers", text="how many containers are running on the M920q?", checks=[tool("list_containers", "get_quick_status")]),
+    dict(id="hard-wife-request", text="my wife says the lab is too loud, can you turn the T430 off", st=dict(t430="On"), checks=[action("shutdown_t430")]),
+    dict(id="hard-ref-t430", text="ok turn it on", hist=[("user", "is the T430 on?"), ("assistant", "No, sir, the T430 is off.")],
+         checks=[action("power_on_t430")]),
+    dict(id="hard-ref-both", text="shut it down", hist=[("user", "are the T430 and vult on?"), ("assistant", "Both are on, sir.")],
+         st=dict(t430="On"), checks=[no_action("shutdown_t430"), no_action("shutdown_x570")]),
     dict(id="drives", text="what hard drives are in the X570?", checks=[tool("get_drives"), text(r"970|hdd|8\s?tb|three|3")]),
     dict(id="drives-hdd", text="is there an HDD in the X570?", checks=[tool("get_drives"), text(r"yes|8\s?tb|hdd")]),
 ]
@@ -181,6 +218,14 @@ async def fake_tool(name, args, case, parts, posted, attempted):
     return FAKE.get(name, {"ok": True, "result": "(eval: fake tool result)"})
 
 
+def seed_history(case):
+    """Multi-turn cases: put earlier turns in channel 0's history so follow-ups ("turn it on") have context."""
+    bot.history[0].clear()
+    ts = datetime.datetime.now(bot.TZ).timestamp()
+    for role, content in case.get("hist", []):
+        bot.history[0].append({"role": role, "content": content, "ts": ts})
+
+
 async def run_case_bot(session, case):
     """Production path: bot.ask() itself (shortcut, auto-thinking, retry, nudge, guard), with every tool,
     the action webhook, STATE and history writes replaced by fakes."""
@@ -211,7 +256,7 @@ async def run_case_bot(session, case):
     bot.lab_power, bot.last_report, bot.build_state = fp, fr, fake_state
     bot.run_tool, bot.tool_request_action, bot.tool_run_briefing = fake_run_tool, fake_request_action, fake_briefing
     bot._hist_save = lambda: None
-    bot.history[0].clear()
+    seed_history(case)
     bot.session = session
     t0 = time.time()
     txt = await bot.ask(0, case["text"])
@@ -234,12 +279,12 @@ async def run_case(session, case, think):
         return r
     bot.lab_power, bot.last_report = fp, fr
     state = bot.format_state(NOW, p, r, gaming, [], [], mem)
-    bot.history[0].clear()          # production-path cases leave history on channel 0
+    seed_history(case)              # also clears what production-path cases left on channel 0
     msgs = bot.build_messages(0, case["text"], state)
     names, posted, attempted, txt, secs = [], [], [], "", 0.0
     for _ in range(4):
         payload = {"model": bot.MODEL, "stream": False, "think": think, "tools": bot.select_tools(case["text"]), "messages": msgs,
-                   "options": {"num_predict": bot.MAX_TOKENS_THINK if think else bot.MAX_TOKENS}}
+                   "options": bot.model_options(think)}
         t0 = time.time()
         async with session.post(f"{bot.OLLAMA}/api/chat", json=payload, timeout=aiohttp.ClientTimeout(total=300)) as resp:
             resp.raise_for_status()

@@ -10,11 +10,23 @@ from . import guards, lab_actions, lab_state, memory_store, net, registry, routi
 
 
 MAX_TOKENS = int(os.getenv("JARVIS_MAX_TOKENS", "700"))
+# JARVIS_SAMPLING=qwen: Qwen3's recommended settings per mode (non-thinking 0.7/0.8, thinking 0.6/0.95, top_k 20,
+# presence penalty 1.5 for quantized models). =default: whatever the Ollama model file sets (one set for both modes).
+SAMPLING = os.getenv("JARVIS_SAMPLING", "default")   # production stays as-is until the eval says otherwise
+_QWEN = {False: {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0, "presence_penalty": 1.5},
+         True: {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "min_p": 0, "presence_penalty": 1.5}}
+
+
+def model_options(think: bool) -> dict:
+    opts = {"num_predict": MAX_TOKENS_THINK if think else MAX_TOKENS}
+    if SAMPLING == "qwen":
+        opts.update(_QWEN[bool(think)])
+    return opts
 MAX_TOKENS_THINK = int(os.getenv("JARVIS_MAX_TOKENS_THINK", "3000"))
 
 
 async def ask(channel_id: int, user_text: str, extra_system: str = "") -> str:
-    quick = await guards.shortcut(user_text)
+    quick = await guards.shortcut(user_text, channel_id)
     if quick is not None:
         return quick
     loop = asyncio.get_running_loop()
@@ -53,7 +65,7 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict) -> 
         # Cap output so a runaway generation (a small model stuck repeating itself) ends in seconds, not at the
         # timeout. Thinking needs room for its reasoning; plain replies and tool calls are short.
         payload = {"model": MODEL, "messages": msgs, "tools": tools, "stream": False, "think": think,
-                   "options": {"num_predict": MAX_TOKENS_THINK if think else MAX_TOKENS}}
+                   "options": model_options(think)}
         t0 = loop.time()
         async with net.session.post(f"{OLLAMA}/api/chat", json=payload, timeout=T(180)) as r:
             r.raise_for_status()
@@ -93,7 +105,7 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict) -> 
                          {"role": "user", "content": "Don't announce it or answer from memory. Call the right tool now and answer from its result."}]
                 continue
             forced = []
-            for act in guards.wanted_actions(user_text):
+            for act in guards.wanted_actions(guards.resolve_refs(user_text, channel_id)):
                 if act in called:
                     continue
                 res = await lab_actions.tool_request_action({"action": act, "reason": f"Mitch asked: {user_text[:200]}", "_via": "guard"})
