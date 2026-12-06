@@ -16,7 +16,6 @@ volumes:
   grafana-data:
   grafana-dashboards:
   scrypted-data:
-  diun-data:
   fail2ban-config:
 
 services:
@@ -78,37 +77,8 @@ services:
       - ./nginx/logs:/var/log/nginx:ro
       - /var/log:/var/log:ro
 
-  # --- Container lifecycle (this host only) ----------------------------
-  watchtower:
-    image: nickfedor/watchtower:latest
-    container_name: watchtower
-    restart: unless-stopped
-    networks:
-      - homelab
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-    environment:
-      - TZ=America/Chicago
-      - WATCHTOWER_CLEANUP=true
-      - WATCHTOWER_SCHEDULE=0 0 4 * * *
-      - WATCHTOWER_MONITOR_ONLY=true
-      - WATCHTOWER_HTTP_API_METRICS=true
-      - WATCHTOWER_HTTP_API_TOKEN=${WATCHTOWER_API_TOKEN}
-  diun:
-    image: crazymax/diun:latest
-    container_name: diun
-    restart: unless-stopped
-    networks:
-      - homelab
-    command: serve
-    volumes:
-      - diun-data:/data
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    environment:
-      - TZ=America/Chicago
-      - DIUN_WATCH_WORKERS=20
-      - DIUN_WATCH_SCHEDULE=0 */6 * * *
-      - DIUN_PROVIDERS_DOCKER=true
+  # Container image updates: checked by the weekly lab report (host/lab-agent.sh) on every host and
+  # applied only after approval in Discord. Watchtower and Diun were removed (Dec 2026) as redundant.
 
   # --- Monitoring ------------------------------------------------------
   uptime-kuma:
@@ -248,7 +218,6 @@ services:
       - HOMEPAGE_VAR_IDRAC_PASS=${IDRAC_RO_PASS}
       - HOMEPAGE_VAR_UNIFI_USER=${UNIFI_USER}
       - HOMEPAGE_VAR_UNIFI_PASS=${UNIFI_PASSWORD}
-      - HOMEPAGE_VAR_WATCHTOWER_TOKEN=${WATCHTOWER_API_TOKEN}
       - HOMEPAGE_VAR_ADGUARD_USER=${ADGUARD_USER}
       - HOMEPAGE_VAR_ADGUARD_PASS=${ADGUARD_PASS}
   control-api:

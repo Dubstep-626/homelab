@@ -16,7 +16,6 @@ volumes:
   fail2ban-config:
   scrutiny-config:
   scrutiny-influxdb:
-  diun-data:
   nut-server-config:
 
 services:
@@ -78,39 +77,8 @@ services:
       - ./nginx/logs:/var/log/nginx:ro
       - /var/log:/var/log:ro
 
-  # --- Container lifecycle (this host only) ----------------------------
-  watchtower:
-    image: nickfedor/watchtower:latest
-    container_name: watchtower
-    restart: unless-stopped
-    networks:
-      - homelab
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-    environment:
-      - WATCHTOWER_CLEANUP=true
-      - WATCHTOWER_SCHEDULE=0 0 4 * * *
-      - WATCHTOWER_MONITOR_ONLY=true
-      - WATCHTOWER_HTTP_API_METRICS=true
-      - WATCHTOWER_HTTP_API_TOKEN=${WATCHTOWER_API_TOKEN}
-    ports:
-      - "192.168.0.172:8085:8080"      # LAN IP only, like your other NAS exporters
-
-  diun:
-    image: crazymax/diun:latest
-    container_name: diun
-    restart: unless-stopped
-    networks:
-      - homelab
-    command: serve
-    volumes:
-      - diun-data:/data
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    environment:
-      - TZ=America/Chicago
-      - DIUN_WATCH_WORKERS=20
-      - DIUN_WATCH_SCHEDULE=0 */6 * * *
-      - DIUN_PROVIDERS_DOCKER=true
+  # Container image updates: checked by the weekly lab report (host/lab-agent.sh) and applied only
+  # after approval in Discord. Watchtower and Diun were removed (Dec 2026) as redundant.
 
   # --- Remote visibility for the M920q ---------------------------------
   # Read-only Docker API so Kuma + Homepage on the M920q can see NAS containers

@@ -81,7 +81,7 @@ credential as "Jarvis - Actions" on the two Discord nodes, activate.
 
 ## Notes
 - `GET http://lab-report:8000/last` returns the last report (for Jarvis later).
-- Watchtower (monitor-only) and Diun now overlap with this; either can go once you trust the report.
+- Watchtower and Diun were removed (Dec 2026): this report covers image updates on every host, with approval.
 - On Fedora, a kernel update with the NVIDIA akmod builds on the next boot; the first Lab Up after it is slower.
 
 ## Boot check (always-on hosts: M920q, NAS)

@@ -2,7 +2,7 @@
 # Nightly: export M920q volumes + stack config, push to NAS drop folder.
 # NAS weekly homelab-backup.sh then ships it to Google Drive (encrypted).
 #
-# Covered: Kuma, Grafana, Scrypted, Diun, fail2ban, n8n, Jarvis (bot data,
+# Covered: Kuma, Grafana, Scrypted, fail2ban, n8n, Jarvis (bot data,
 # sentinel baseline), Open WebUI, NetBox (pg_dump + media/scripts/reports),
 # and the homelab-bundle + netbox stack directories (compose files, .env).
 # Not covered on purpose (re-downloadable or disposable): jarvis-models
@@ -17,7 +17,7 @@ KEY=/root/.ssh/id_ed25519_nas
 
 # full volume names; output file = name without the "homelab-bundle_" prefix
 VOLS="homelab-bundle_uptime-kuma-data homelab-bundle_grafana-data homelab-bundle_grafana-dashboards
-      homelab-bundle_scrypted-data homelab-bundle_diun-data homelab-bundle_fail2ban-config
+      homelab-bundle_scrypted-data homelab-bundle_fail2ban-config
       homelab-bundle_n8n-data homelab-bundle_jarvis-bot-data homelab-bundle_sentinel-data
       homelab-bundle_open-webui-data
       netbox_netbox-media-files netbox_netbox-scripts-files netbox_netbox-reports-files"

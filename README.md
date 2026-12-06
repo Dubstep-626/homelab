@@ -137,7 +137,7 @@ Full architecture, rebuild steps, latency tuning and lessons learned: [docs/JARV
 | Dashboard | Homepage | One front page with live widgets (Prometheus-backed, so tiles keep working when a host is off), plus Wake, Gaming mode and Lockdown tiles |
 | Inventory | NetBox | Source of truth for devices, interfaces, cabling and IPs; Jarvis reads it with a read-only token |
 | Automation / AI | n8n, Ollama, Open WebUI, jarvis-bot, jarvis-voice, jarvis-speech, Kokoro, SearXNG, jarvis-sentinel, jarvis-files | Daily briefing, approval-gated actions, local LLM chat, Discord text/voice assistant, Lockdown and lab scanning |
-| Operations | Watchtower (monitor-only), Diun, Dozzle | Update visibility without unattended updates; live container logs |
+| Operations | Weekly lab report, Dozzle | Image and OS update checks on every host, applied only after approval; live container logs |
 | Control | control-api (Flask) | X570 wake/shutdown and Gaming mode; iDRAC power actions and Proxmox VM start/stop; destructive actions token-protected |
 | Cameras | Scrypted | Persistent local live view for Blink cameras |
 
@@ -164,7 +164,7 @@ Full architecture, rebuild steps, latency tuning and lessons learned: [docs/JARV
 
 **Storage health is monitored below the filesystem.** Scrutiny watches the NAS drive and, via `megaraid,N` passthrough, the seven drives behind the T430's PERC controller. A Kuma JSON-query monitor reads the controller's rollup health over Redfish, so a degraded array alerts even if the host OS looks fine.
 
-**Updates are visible, not automatic.** Watchtower runs in monitor-only mode and Diun notifies; I decide when to pull.
+**Updates are visible, not automatic.** The weekly lab report checks every host's containers against their registries (without downloading) and applies updates one host at a time only after I approve them in Discord.
 
 **Automation asks before it acts.** Jarvis and n8n can read almost anything in the lab but can change only what's on an allowlist, and only after a human approval. Protective actions (Lockdown on) are the one exception.
 
@@ -182,9 +182,9 @@ The patterns here are the same ones used on production equipment, at a smaller s
 I'd rather list these than pretend they don't exist.
 
 - **Weak trust boundary inside the tailnet.** The tailnet policy restricts the portable device, but nginx vhosts have no authentication for my own devices; access control is mostly "you are on my devices". Next step: tagged servers in the policy, then basic auth on Dozzle/Netdata/Scrutiny.
-- **Docker socket exposure.** Kuma, Homepage, Netdata, Dozzle and Diun mount the socket read-only, and Watchtower mounts it read-write. Cross-host access and Jarvis's log access go through read-only socket proxies; local mounts don't yet.
+- **Docker socket exposure.** Kuma, Homepage, Netdata and Dozzle mount the socket read-only; no container mounts it read-write since Watchtower was removed. Cross-host access and Jarvis's log access go through read-only socket proxies; local mounts don't yet.
 - **LAN-published exporters.** The NAS exporters and socket proxy have no authentication; anything on the LAN can read them. VLAN segmentation would contain that.
-- **`:latest` tags** on most images, balanced by monitor-only updates; only NUT is pinned.
+- **`:latest` tags** on most images, balanced by approval-gated weekly updates; only NUT is pinned.
 - **One data disk in the NAS.** Redundancy comes from the encrypted offsite backup, not RAID. An offline local copy is on the roadmap.
 - **NUT's port (3493) is published on the NAS LAN address** so the Proxmox host and M920q can act as secondaries.
 - **Jarvis depends on an on-demand host.** If the X570 doesn't wake, Jarvis can't think; the briefing's missed-run monitor catches it, but there's no CPU fallback model yet. Gaming mode deliberately takes the GPU away.

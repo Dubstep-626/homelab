@@ -434,26 +434,6 @@
         description: Encrypted weekly to Google Drive (Sun 04:00, keeps 3) - status in Kuma
         icon: mdi-cloud-upload
 
-    - Watchtower (M920q):
-        description: Update checks (monitor-only) - Updated = updates available
-        icon: watchtower.png
-        widget:
-          type: watchtower
-          url: http://watchtower:8080
-          key: "{{HOMEPAGE_VAR_WATCHTOWER_TOKEN}}"
-
-    - Watchtower (NAS):
-        description: Update checks (monitor-only) - Updated = updates available
-        icon: watchtower.png
-        widget:
-          type: watchtower
-          url: http://192.168.0.172:8085
-          key: "{{HOMEPAGE_VAR_WATCHTOWER_TOKEN}}"
-
-    - Diun:
-        description: Update notifications
-        icon: diun.png
-
     - Nginx:
         description: Reverse proxy
         icon: nginx.png
