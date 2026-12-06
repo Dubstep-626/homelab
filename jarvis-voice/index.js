@@ -25,9 +25,33 @@ const SPEAKER_GATE = (process.env.SPEAKER_GATE || 'true') === 'true';
 const SPEAKER_MIN = parseFloat(process.env.SPEAKER_MIN || '0.30');
 // Saying "Jarvis" is strong evidence of intent, so a lower voice match is accepted with the wake word
 const WAKE_SPEAKER_MIN = parseFloat(process.env.WAKE_SPEAKER_MIN || '0.20');
+// Long clips give the voiceprint more to go on: Mitch's long sentences score 0.49-0.78, but long TV dialogue
+// can reach ~0.4 because one of its many 2 s windows lands near his voice by chance. So long clips need more.
+const LONG_CLIP_S = parseFloat(process.env.LONG_CLIP_S || '3.5');
+const LONG_SPEAKER_MIN = parseFloat(process.env.LONG_SPEAKER_MIN || '0.45');
 const NO_SPEECH_MAX = parseFloat(process.env.NO_SPEECH_MAX || '0.6');   // Whisper thinks it wasn't speech
 const LOGPROB_MIN = parseFloat(process.env.LOGPROB_MIN || '-1.0');      // Whisper wasn't sure what it heard
 const COOLDOWN_MS = parseInt(process.env.COOLDOWN_MS || '800', 10);     // ignore audio right after Jarvis talks (speaker echo)
+// Noisy room (TV, other people): after NOISY_HITS clips of someone else's speech within NOISY_WINDOW_S,
+// require the wake word until NOISY_HOLD_S pass with no foreign speech - unless the clip is strongly his.
+const NOISY_HITS = parseInt(process.env.NOISY_HITS || '2', 10);
+const NOISY_WINDOW_S = parseInt(process.env.NOISY_WINDOW_S || '90', 10);
+const NOISY_HOLD_S = parseInt(process.env.NOISY_HOLD_S || '120', 10);
+const NOISY_PASS = parseFloat(process.env.NOISY_PASS || '0.45');
+let foreignAt = [];        // times of recent rejected (not-Mitch) speech
+let noisy = false;
+function noteForeign(text) {
+  if ((text || '').split(/\s+/).length < 3) return;           // ignore coughs / one-word blips
+  const now = Date.now();
+  foreignAt = foreignAt.filter((t) => now - t < NOISY_WINDOW_S * 1000).concat(now);
+  if (!noisy && foreignAt.length >= NOISY_HITS) { noisy = true; log('noisy room: other voices nearby, wake word required (or a strong voice match)'); }
+}
+function noisyNow() {
+  if (noisy && Date.now() - (foreignAt[foreignAt.length - 1] || 0) > NOISY_HOLD_S * 1000) {
+    noisy = false; foreignAt = []; log('noisy room: quiet again, open mic back on');
+  }
+  return noisy;
+}
 // Mixed clips (Mitch + TV/someone else): words spoken in 2 s windows scoring below this are dropped
 const TRIM_BELOW = parseFloat(process.env.TRIM_BELOW || '0.22');
 const ENROLL_SAMPLES = parseInt(process.env.ENROLL_SAMPLES || '12', 10);   // 3 s chunks -> ~36 s of talking
@@ -218,19 +242,23 @@ function trimToMitch(text, words, windows) {
 }
 
 // Returns { cmd, wake } - cmd '' if only the wake word was said - or null to ignore.
-function extractCommand(text) {
+function extractCommand(text, score = null) {
   const t = text.trim();
   if (!t) return null;
   // "Hey Jarvis, X" -> X.  "X, Jarvis?" / "X Jarvis Y" -> the sentence without the name (it used to strip
   // everything up to the name, so "How are you doing today, Jarvis?" became an empty wake call).
   const lead = new RegExp(`^\\s*(?:(?:hey|ok|okay|yo)[\\s,]+)?${WAKE}\\b[\\s,.!?:-]*`, 'i');
   if (lead.test(t)) return { cmd: t.replace(lead, '').trim(), wake: true };
+  // "<someone else's words>. Hey, Jarvis." -> a fresh call: drop what came before (often the TV) and answer "Yes, sir?"
+  const trailingCall = new RegExp(`\\b(?:hey|ok|okay|yo)[\\s,]+${WAKE}[\\s,.!?]*$`, 'i');
+  if (trailingCall.test(t)) return { cmd: '', wake: true };
   const anywhere = new RegExp(`[\\s,]*\\b(?:hey\\s+)?${WAKE}\\b[,.!?]?`, 'gi');
   if (anywhere.test(t)) {
-    const cmd = t.replace(anywhere, ' ').replace(/\\s+([,.!?])/g, '$1').replace(/\\s{2,}/g, ' ').replace(/^[\\s,.!?-]+/, '').trim();
+    const cmd = t.replace(anywhere, ' ').replace(/\s+([,.!?])/g, '$1').replace(/\s{2,}/g, ' ').replace(/^[\s,.!?-]+/, '').trim();
     return { cmd: /^[.!?,]*$/.test(cmd) ? '' : cmd, wake: true };
   }
-  const needWake = REQUIRE_WAKE || paused || (SPEAKER_GATE && !voiceProfile.enrolled);
+  const needWake = REQUIRE_WAKE || paused || (SPEAKER_GATE && !voiceProfile.enrolled)
+    || (noisyNow() && !(score !== null && score >= NOISY_PASS));
   if (!needWake || Date.now() < armedUntil) return { cmd: t, wake: false };
   return null;
 }
@@ -307,8 +335,13 @@ async function handleUtterance(pcm) {
     if (!text || JUNK.test(text)) return;
     if (heard.no_speech > NO_SPEECH_MAX || heard.logprob < LOGPROB_MIN) { log('ignored: low-confidence transcript'); return; }
     const saidWake = new RegExp(`\\b${WAKE}\\b`, 'i').test(text);
-    const minScore = saidWake ? WAKE_SPEAKER_MIN : SPEAKER_MIN;
-    if (score !== null && score < minScore) { log(`ignored: not Mitch's voice (${score} < ${minScore}${saidWake ? ', wake word' : ''})`); return; }
+    const clipS = pcm.length / 192000;
+    const minScore = saidWake ? WAKE_SPEAKER_MIN : (clipS >= LONG_CLIP_S ? LONG_SPEAKER_MIN : SPEAKER_MIN);
+    if (score !== null && score < minScore) {
+      log(`ignored: not Mitch's voice (${score} < ${minScore}${saidWake ? ', wake word' : clipS >= LONG_CLIP_S ? `, long clip ${clipS.toFixed(1)} s` : ''})`);
+      noteForeign(text);
+      return;
+    }
     text = trimToMitch(text, heard.words, spk && spk.windows);
 
     // Voice-control commands (handled here, never sent to the brain)
@@ -323,7 +356,8 @@ async function handleUtterance(pcm) {
       await say("Done, sir. Your voice profile is gone; I'll need the wake word again until you teach me.");
       return;
     }
-    const ex = extractCommand(text);
+    const ex = extractCommand(text, score);
+    if (ex === null && noisy) log(`ignored: noisy room, no wake word (voice match ${score} < ${NOISY_PASS})`);
     if (ex === null) return;
     if (/\b(stop listening|go to sleep|mute yourself|stand by)\b/i.test(ex.cmd)) {
       paused = true;
@@ -349,11 +383,11 @@ async function handleUtterance(pcm) {
     const res = await fetch(`${BOT}/ask`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       // open_mic: no wake word was said, so the bot first checks the words were meant for Jarvis
-      body: JSON.stringify({ text: ex.cmd, open_mic: !ex.wake }), signal: AbortSignal.timeout(290_000),
+      body: JSON.stringify({ text: ex.cmd, open_mic: !ex.wake, noisy: noisyNow() }), signal: AbortSignal.timeout(290_000),
     });
     const { reply, ignored } = await res.json();
     lap.llm = Date.now() - t0 - lap.stt;
-    if (ignored) { log(`ignored: not addressed to Jarvis (${lap.llm} ms check)`); return; }
+    if (ignored) { log(`ignored: not addressed to Jarvis (${lap.llm} ms check)`); noteForeign(text); return; }   // room conversation counts as noise too
     log('reply:', JSON.stringify(reply));
     await say(reply || "I didn't get an answer.", lap);
     log(`timing: stt ${lap.stt}ms | llm ${lap.llm}ms | tts ${lap.tts}ms | total-to-voice ${lap.stt + lap.llm + lap.tts}ms (+${SILENCE_MS}ms silence wait)`);
@@ -439,7 +473,7 @@ require('node:http').createServer((req, res) => {
   const conn = GUILD ? getVoiceConnection(GUILD) : null;
   const ok = client.isReady();
   res.writeHead(ok ? 200 : 503, { 'content-type': 'application/json' });
-  res.end(JSON.stringify({ discord: ok, in_voice: !!conn, voice_state: conn ? conn.state.status : null, busy, paused,
+  res.end(JSON.stringify({ discord: ok, in_voice: !!conn, voice_state: conn ? conn.state.status : null, busy, paused, noisy,
     enrolling: !!enrolling, voice_profile: voiceProfile }));
 }).listen(8098);
 

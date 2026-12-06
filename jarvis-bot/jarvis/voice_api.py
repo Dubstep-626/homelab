@@ -13,10 +13,10 @@ last_voice = {"t": 0.0, "reply": ""}
 FOLLOWUP_S = float(os.getenv("VOICE_FOLLOWUP_S", "30"))   # right after Jarvis speaks, replies count as addressed
 
 
-async def addressed_to_jarvis(text: str) -> bool:
+async def addressed_to_jarvis(text: str, noisy: bool = False) -> bool:
     """Open-mic gate: a tiny think-off model call (~0.3-0.8 s). Fails open so a model hiccup never eats a command."""
     ago = asyncio.get_running_loop().time() - last_voice["t"]
-    if last_voice["t"] and ago < FOLLOWUP_S:
+    if last_voice["t"] and ago < FOLLOWUP_S and not noisy:   # TV/people nearby: always ask the model
         log.info("addressed? %r -> yes (follow-up, Jarvis spoke %.0f s ago)", text[:80], ago)
         return True
     ctx = (f"Jarvis last spoke {ago:.0f} seconds ago and said: \"{last_voice['reply'][:200]}\"\n"
@@ -58,7 +58,7 @@ async def api_ask(req):
     if open_mic:
         if not await lab_actions.ollama_up():
             return web.json_response({"reply": "", "ignored": True})   # never wake vult for unprompted speech
-        if not await addressed_to_jarvis(text):
+        if not await addressed_to_jarvis(text, noisy=bool(data.get("noisy"))):
             return web.json_response({"reply": "", "ignored": True})
     async with voice_lock:
         if not await lab_actions.ollama_up() and not await lab_actions.wake_and_wait():

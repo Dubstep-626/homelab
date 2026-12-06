@@ -75,7 +75,9 @@ ADDRESSED_PROMPT = (
     "on any topic, and complaints or remarks aimed at Jarvis count too. The default is YES. Answer NO only when "
     "the words are clearly aimed at another person: addressing someone by name or pet name (honey, babe, buddy), "
     "talking to a child or the dog, one side of a phone call, or a fragment of an ongoing conversation that "
-    "makes no sense as a request to an assistant. Reply with one word: yes or no.\n\n"
+    "makes no sense as a request to an assistant. Several short fragments run together, or a back-and-forth "
+    "with questions and answers inside it, is overheard conversation (often a TV show): answer NO. "
+    "Reply with one word: yes or no.\n\n"
     "Examples:\n"
     "\"What can you tell me about the Primarchs in Warhammer 40k?\" -> yes\n"
     "\"Remove that reminder.\" -> yes\n"
@@ -85,4 +87,6 @@ ADDRESSED_PROMPT = (
     "\"Honey, can you grab the baby's bottle?\" -> no\n"
     "\"Well, you don't think that would affect our future?\" -> no\n"
     "\"No, put that down, buddy.\" -> no\n"
-    "\"Yeah, I'll call you back after dinner.\" -> no")
+    "\"Yeah, I'll call you back after dinner.\" -> no\n"
+    "\"Probably not, no. I don't make a roster. You pass off? Yeah. What do you mean?\" -> no\n"
+    "\"I don't know, the guy who you think is the sexiest man in the world, that was. Like, for example, like.\" -> no")
