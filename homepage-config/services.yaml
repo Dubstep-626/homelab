@@ -383,7 +383,7 @@
 - Cameras:
     - Scrypted:
         href: https://scrypted.lab.mitchthedubs.com
-        description: Blink camera live view (4x Mini/Mini 2)
+        description: Tapo C110 camera system (3x, local RTSP/ONVIF)
         icon: scrypted.png
         ping: scrypted
 

@@ -20,7 +20,7 @@ I built this to practice the unglamorous parts of running infrastructure: monito
 | Clients | ThinkPad (DeusImperator, Fedora), Q4OS laptop (POS) | Manage the lab over Tailscale |
 | Network | UniFi Dream Router 7 + Flex 2.5G switch + Flex Mini | UniFi data exported to Prometheus via unpoller |
 | Power | CyberPower SL700U UPS | USB to the NAS; NAS is the NUT primary, the M920q and Proxmox host are NUT secondaries. NAS, T430 and M920q on battery outlets; switches powered from the UPS's USB ports |
-| Cameras | 4x Blink Mini | Bridged to a local live-view dashboard with Scrypted |
+| Cameras | 3x Tapo C110 (IoT VLAN) | Local RTSP/ONVIF into Scrypted (rebroadcast, no cloud needed) |
 
 ## Architecture
 
@@ -104,7 +104,7 @@ The T430 idles at well over 100 W and the X570 isn't much better. Only what must
 6. Lab Up / Lab Down buttons: one-click sequenced start and graceful stop of the whole lab
 7. Offline backup copy: an NVMe on a switched USB hub port, powered only while a backup is written
 8. Rebuild the donated laptops as Kubernetes nodes
-9. Local cameras: replace the Blink Minis with local-RTSP cameras in Scrypted
+9. ~~Local cameras: replace the Blink Minis with local-RTSP cameras in Scrypted~~ (done Dec 2026: 3x Tapo C110)
 
 ## Jarvis: local AI operator
 
@@ -139,7 +139,7 @@ Full architecture, rebuild steps, latency tuning and lessons learned: [docs/JARV
 | Automation / AI | n8n, Ollama, Open WebUI, jarvis-bot, jarvis-voice, jarvis-speech, Kokoro, SearXNG, jarvis-sentinel, jarvis-files | Daily briefing, approval-gated actions, local LLM chat, Discord text/voice assistant, Lockdown and lab scanning |
 | Operations | Weekly lab report, Dozzle | Image and OS update checks on every host, applied only after approval; live container logs |
 | Control | control-api (Flask) | X570 wake/shutdown and Gaming mode; iDRAC power actions and Proxmox VM start/stop; destructive actions token-protected |
-| Cameras | Scrypted | Persistent local live view for Blink cameras |
+| Cameras | Scrypted | Local live view and motion for the Tapo C110 cameras |
 
 ## Design decisions
 
