@@ -28,6 +28,9 @@ ip6tables -A IOT-IN -j DROP
 for ipt in iptables ip6tables; do
     if $ipt -nL DOCKER-USER >/dev/null 2>&1; then
         $ipt -C DOCKER-USER -i "$IF" -j DROP 2>/dev/null || $ipt -I DOCKER-USER 1 -i "$IF" -j DROP
+        # replies to container-initiated connections (Scrypted -> cameras); keep above the DROP
+        while $ipt -D DOCKER-USER -i "$IF" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null; do :; done
+        $ipt -I DOCKER-USER 1 -i "$IF" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
     fi
 done
 

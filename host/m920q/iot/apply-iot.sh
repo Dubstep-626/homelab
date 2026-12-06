@@ -26,6 +26,7 @@ if [[ "${1:-}" == "--rollback" ]]; then
         $ipt -F IOT-IN 2>/dev/null || true
         $ipt -X IOT-IN 2>/dev/null || true
         $ipt -D DOCKER-USER -i "$IF" -j DROP 2>/dev/null || true
+        while $ipt -D DOCKER-USER -i "$IF" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null; do :; done
     done
     rm -f /etc/systemd/system/iot-firewall.service /usr/local/sbin/iot-firewall.sh
     systemctl daemon-reload
