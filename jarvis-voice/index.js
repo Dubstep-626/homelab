@@ -189,9 +189,13 @@ async function speaker(path, wav) {
 
 async function refreshProfile() {
   const s = await speaker('/speaker');
+  const before = JSON.stringify(voiceProfile);
   if (s) voiceProfile = { enrolled: !!s.enrolled, samples: s.samples || 0, ready: !!s.ready };
-  log(`voice profile: ${JSON.stringify(voiceProfile)}`);
+  if (JSON.stringify(voiceProfile) !== before) log(`voice profile: ${JSON.stringify(voiceProfile)}`);
 }
+// jarvis-speech may still be loading its models when this container starts (they restart together on a
+// rebuild); keep asking until the speaker model is ready, instead of believing "not enrolled" forever.
+setInterval(() => { if (!voiceProfile.ready) refreshProfile().catch(() => {}); }, 15_000);
 
 // Keep only the words spoken while Mitch's voice was present. Each word is scored by the best 2 s speaker
 // window covering its middle; words where every covering window is clearly someone else (< TRIM_BELOW)
