@@ -96,6 +96,7 @@ POSTCHECK_DELAY = int(E("POSTCHECK_DELAY", "600"))
 IDLE_SHUTDOWN = E("IDLE_SHUTDOWN", "1") == "1"
 IDLE_HOURS = float(E("IDLE_HOURS", "2"))
 IDLE_CPU_MAX = float(E("IDLE_CPU_MAX", "15"))      # % busy, worst 5-min average over the window
+JARVIS = E("JARVIS_BOT_URL", "http://jarvis-bot:8099").rstrip("/")
 ACTION_HOOK = E("N8N_ACTION_WEBHOOK", "http://n8n:5678/webhook/jarvis-action")  # s after the detached M920q update before the after-check
 BACKUP_MAX_AGE = {"m920q-backup.service": 26 * 3600, "homelab-backup.service": 8 * 86400}
 
@@ -616,6 +617,17 @@ async def idle_reason(box, pnow):
         if pnow.get("gaming"):
             return None                               # gaming mode = someone is using it
         why.append("gaming mode off")
+        # CPU alone can't tell "idle" from "Mitch is at the desk browsing": also skip if he's in a
+        # Discord voice channel with Jarvis or has talked to Jarvis within the idle window
+        try:
+            act = await get_json(f"{JARVIS}/activity", timeout=T(8))
+        except Exception:
+            act = None                                # jarvis-bot down: fall back to the CPU-only rule
+        if isinstance(act, dict):
+            ago = act.get("seconds_since_activity")
+            if act.get("in_voice") or (ago is not None and ago < IDLE_HOURS * 3600):
+                return None
+            why.append("no Jarvis use or voice session")
     return ", ".join(why)
 
 

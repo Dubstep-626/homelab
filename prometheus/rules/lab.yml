@@ -70,6 +70,13 @@ groups:
 
   - name: ups
     rules:
+      - alert: RaidDegraded
+        expr: node_md_disks{state="failed"} > 0 or (node_md_disks_required - on (instance, device) node_md_disks{state="active"}) > 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "RAID {{ $labels.device }} on {{ $labels.host }} is degraded (failed or missing member)"
+
       - alert: UpsOnBattery
         expr: network_ups_tools_ups_status{flag="OB"} == 1
         for: 30s
