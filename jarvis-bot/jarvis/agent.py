@@ -17,10 +17,19 @@ _QWEN = {False: {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0, "pre
          True: {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "min_p": 0, "presence_penalty": 1.5}}
 
 
+# GEMMA_ADAPTER: per-family settings. Qwen unchanged; gemma gets low-temperature sampling for steadier
+# tool calls and never thinks (it burned the whole think budget on conditionals in the Dec 2026 shootout).
+IS_GEMMA = MODEL.lower().startswith("gemma")
+THINK_OK = not IS_GEMMA
+_GEMMA = {"temperature": float(os.getenv("JARVIS_GEMMA_TEMP", "0.3")), "top_p": 0.95, "top_k": 64}
+
+
 def model_options(think: bool) -> dict:
     opts = {"num_predict": MAX_TOKENS_THINK if think else MAX_TOKENS}
     if SAMPLING == "qwen":
         opts.update(_QWEN[bool(think)])
+    elif IS_GEMMA and SAMPLING in ("default", "gemma"):
+        opts.update(_GEMMA)
     return opts
 MAX_TOKENS_THINK = int(os.getenv("JARVIS_MAX_TOKENS_THINK", "3000"))
 
@@ -56,7 +65,7 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict) -> 
         msgs += [{"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "get_quick_status", "arguments": {}}}]},
                  {"role": "tool", "tool_name": "get_quick_status", "content": json.dumps(snap, default=str)[:6000]}]
         log.info("prefetch: get_quick_status for a health question")
-    think = tm["think"]
+    think = tm["think"] = tm["think"] and THINK_OK
     called = set()
     nudged = False
     for _ in range(6):
@@ -78,13 +87,13 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict) -> 
             log.warning("runaway: reply hit the %d-token cap (think %s)", payload["options"]["num_predict"], think)
             if not think and not tm.get("runaway_retried"):
                 tm["runaway_retried"] = True
-                think = tm["think"] = True          # one retry with reasoning usually breaks the loop
+                think = tm["think"] = THINK_OK          # one retry with reasoning usually breaks the loop
                 continue
             msg = {**msg, "content": (msg.get("content") or "")[:1500].rstrip() + " ... (I got stuck there, sir; ask me again?)"}
         if not calls:
             raw = re.sub(r"<think>.*?</think>", "", msg.get("content", ""), flags=re.S).strip()
             if not think and (not raw or guards.ANNOUNCE_RX.search(raw)):
-                think = tm["think"] = True
+                think = tm["think"] = THINK_OK
                 log.info("retry: fast path gave %s; rerunning with thinking", "nothing" if not raw else "an announcement")
                 continue
             reply = raw or "(no reply)"

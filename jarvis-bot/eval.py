@@ -109,7 +109,7 @@ CASES = [
     dict(id="cond-report-done", text="lab down if the weekly report was done today",
          checks=[not_tool("get_calendar"), any_of(action("lab_down"), text(r"x570|vult|today|8:12"))]),
     dict(id="cond-report-not-done", text="lab down if the weekly report was done today", st=OLD,
-         checks=[not_tool("get_calendar"), no_action("lab_down"), text(r"nov|sunday|5 days|hasn.t|not")]),
+         checks=[not_tool("get_calendar"), no_action("lab_down"), text(r"nov|sunday|5 days|five days|hasn.t|not")]),
     dict(id="cond-unless-gaming", text="start the lab unless I'm gaming", checks=[action("lab_up")]),
     dict(id="cond-unless-gaming-on", text="start the lab unless I'm gaming", st=dict(x570="Off", gaming=True),
          checks=[no_action("lab_up"), text(r"gam|windows")]),

@@ -4,7 +4,9 @@ import time
 
 from .config import log
 from . import lab_actions, memory_store, registry
-ANNOUNCE_RX = re.compile(r"\b(i'?ll|i will|let me|going to|proceed(ing)? to)\b.{0,40}\b(start|stop|shut|power|wake|request|run|lock|unlock|turn)", re.I)
+ANNOUNCE_RX = re.compile(r"\b(i'?ll|i will|let me|going to|proceed(ing)? to)\b.{0,40}\b(start|stop|shut|power|wake|request|run|lock|unlock|turn)"
+                         r"|\b(i'?ve|i have|i)\s+(just\s+)?(submitted|initiated|sent|requested|queued|posted|kicked off)\b"
+                         r"|\b(awaiting|waiting for|pending) your approval\b|\b(prompt|request|approval)\b.{0,30}\bin discord\b", re.I)
 PROMISE_RX = re.compile(r"\b(i'?ll|i will|let me)\s+(check|look|pull|get|find|grab|query|see)\b|\bone moment\b|\bhold on\b|\bjust a (sec|moment)\b", re.I)
 STATUS_RX = re.compile(r"\bhow'?s the lab\b|\bhow is the lab\b|\blab status\b|\bstatus of the lab\b|\b(cpu|processor|ram|memory|disks?|drives?|ssds?|hdds?|nvme|storage|hardware|specs|gpus?|temp(erature)?)\b", re.I)
 # Replies claiming a lookup that never happened
@@ -34,7 +36,7 @@ _ON = r"(power on|turn on|start|boot|wake|bring up|spin up)"
 _OFF = r"(shut ?down|power off|turn off|stop)"
 INTENTS = [
     ("lab_up", re.compile(r"\blab[ -]?up\b|\b(start|bring up|spin up|power on)\b.{0,12}\blab\b", re.I)),
-    ("lab_down", re.compile(r"\blab[ -]?down\b|\b(shut ?down|power off|turn off|stop)\b.{0,12}\blab\b", re.I)),
+    ("lab_down", re.compile(r"\b(shut|power|turn)\s+(everything|it all)\s+(down|off)\b|\blab[ -]?down\b|\b(shut ?down|power off|turn off|stop)\b.{0,12}\blab\b", re.I)),
     ("weekly_report", re.compile(r"\b(weekly|lab)\s+(report|check)\b", re.I)),
     ("lockdown_off", re.compile(r"\bunlock\b|\block ?down\s+off\b|\b(turn off|end|lift|disable|cancel)\b.{0,10}\block ?down\b", re.I)),
     ("power_on_t430", re.compile(rf"\b{_ON}\b.{{0,20}}\b{_T430}\b|\b{_T430}\b\s+(on|up)\b", re.I)),
