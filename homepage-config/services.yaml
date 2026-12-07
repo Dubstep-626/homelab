@@ -1,6 +1,51 @@
 ---
 # Homepage services. Credentials live in .env as HOMEPAGE_VAR_* (never in this file).
 # siteMonitor/ping use Docker-internal names or LAN IPs, because *.lab.lan only resolves via Tailscale DNS.
+# Layout: Control → Hosts → Home → Monitoring → Network. Trimmed Dec 2026.
+
+- Control:
+    - Lab Power:
+        icon: mdi-power
+        href: https://control.lab.mitchthedubs.com/lab/
+        description: Lab Up / Lab Down - T430 + guests, X570 (M920q and NAS stay up)
+        widgets:
+          - type: customapi
+            url: http://control-api:5000/lab/status
+            refreshInterval: 15000
+            mappings:
+              - field: state
+                label: Lab
+              - field: t430
+                label: T430
+              - field: x570
+                label: X570
+
+    - Server Control:
+        href: https://control.lab.mitchthedubs.com
+        description: Power T430 (iDRAC) / start-stop VMs (Proxmox)
+        icon: mdi-server
+
+    - Gaming mode:
+        icon: mdi-controller
+        href: https://control.lab.mitchthedubs.com/x570/gaming
+        description: Free the X570 GPU for games
+        widget:
+          type: customapi
+          url: http://control-api:5000/x570/gaming/status
+          mappings:
+            - field: mode
+              label: Gaming mode
+
+    - Lockdown:
+        icon: mdi-shield-lock
+        href: https://lockdown.lab.mitchthedubs.com
+        description: Lock down the lab + scan for anything out of place
+        widget:
+          type: customapi
+          url: http://jarvis-sentinel:8000/status
+          mappings:
+            - field: mode
+              label: Status
 
 - Hosts:
     - M920q:
@@ -147,105 +192,9 @@
                   - value: "0"
                     to: None
 
-- Monitoring:
-    - Uptime Kuma:
-        href: https://status.lab.mitchthedubs.com
-        description: Service uptime + alerts (Discord)
-        icon: uptime-kuma.png
-        widget:
-          type: uptimekuma
-          url: http://uptime-kuma:3001
-          slug: homelab
-
-    - Grafana:
-        href: https://grafana.lab.mitchthedubs.com/d/rYdddlPWk/node-exporter-full?from=now-24h&to=now&timezone=browser&var-ds_prometheus=PBFA97CFB590B2093&var-job=node-exporter-t430&var-nodename=pve&var-node=192.168.0.10:9100&refresh=1m
-        description: Host dashboards (Node Exporter Full)
-        icon: grafana.png
-        siteMonitor: http://grafana:3000
-
-    - Prometheus:
-        description: Metrics store (scrape targets)
-        icon: prometheus.png
-        widget:
-          type: prometheus
-          url: http://prometheus:9090
-
-    - Netdata (Parent - all nodes):
-        href: https://netdata.lab.mitchthedubs.com
-        description: Real-time metrics - DXP2800, T430
-        icon: netdata.png
-        widget:
-          type: netdata
-          url: http://192.168.0.172:19999
-
-    - Scrutiny:
-        href: https://drives.lab.mitchthedubs.com
-        description: Drive S.M.A.R.T. health
-        icon: scrutiny.png
-        widget:
-          type: scrutiny
-          url: http://192.168.0.172:8082
-
-    - Dozzle:
-        href: https://logs.lab.mitchthedubs.com
-        description: Live container log viewer
-        icon: dozzle.png
-        siteMonitor: http://dozzle:8888
-
-    - UPS (CyberPower):
-        description: Battery + load via NUT -> Prometheus
-        icon: mdi-flash
-        widgets:
-          - type: customapi
-            url: http://prometheus:9090/api/v1/query?query=network_ups_tools_battery_charge
-            refreshInterval: 30000
-            mappings:
-              - field:
-                  data:
-                    result:
-                      0:
-                        value: 1
-                label: Battery
-                format: float
-                suffix: "%"
-          - type: customapi
-            url: http://prometheus:9090/api/v1/query?query=network_ups_tools_ups_load
-            refreshInterval: 30000
-            mappings:
-              - field:
-                  data:
-                    result:
-                      0:
-                        value: 1
-                label: Load
-                format: float
-                suffix: "%"
-
-- Control:
-    - Lab Power:
-        icon: mdi-power
-        href: https://control.lab.mitchthedubs.com/lab/
-        description: Lab Up / Lab Down - T430 + guests, X570 (M920q and NAS stay up)
-        widgets:
-          - type: customapi
-            url: http://control-api:5000/lab/status
-            refreshInterval: 15000
-            mappings:
-              - field: state
-                label: Lab
-              - field: t430
-                label: T430
-              - field: x570
-                label: X570
-
-    - Server Control:
-        href: https://control.lab.mitchthedubs.com
-        description: Power T430 (iDRAC) / start-stop VMs (Proxmox)
-        icon: mdi-server
-
-    - Proxmox VE:
+    - T430 (Proxmox):
         href: https://100.109.177.27:8006
-        description: Hypervisor - T430
+        description: Hypervisor + iDRAC power/health
         icon: proxmox.png
         ping: 192.168.0.10
         # Prometheus-backed instead of the Proxmox API widget: these queries always
@@ -293,6 +242,16 @@
                 label: Memory
                 format: float
                 suffix: "%"
+          - type: customapi
+            refreshInterval: 600000
+            url: https://192.168.0.20/redfish/v1/Systems/System.Embedded.1
+            username: "{{HOMEPAGE_VAR_IDRAC_USER}}"
+            password: "{{HOMEPAGE_VAR_IDRAC_PASS}}"
+            mappings:
+              - field: PowerState
+                label: Power
+              - field: Status.Health
+                label: Health
 
     - X570 Workstation:
         href: https://control.lab.mitchthedubs.com/x570/
@@ -341,56 +300,82 @@
                 format: float
                 suffix: "%"
 
-    - Gaming mode:
-        icon: mdi-controller
-        href: https://control.lab.mitchthedubs.com/x570/gaming
-        description: Free the X570 GPU for games
-        widget:
-          type: customapi
-          url: http://control-api:5000/x570/gaming/status
-          mappings:
-            - field: mode
-              label: Gaming mode
+- Home:
+    - Home Assistant:
+        icon: home-assistant.png
+        href: https://ha.lab.mitchthedubs.com
+        description: Smart home
+        siteMonitor: http://192.168.0.91:8123
 
-    - Lockdown:
-        icon: mdi-shield-lock
-        href: https://lockdown.lab.mitchthedubs.com
-        description: Lock down the lab + scan for anything out of place
-        widget:
-          type: customapi
-          url: http://jarvis-sentinel:8000/status
-          mappings:
-            - field: mode
-              label: Status
-
-    - iDRAC (T430):
-        href: https://192.168.0.20
-        description: Out-of-band management
-        icon: idrac.png
-        ping: 192.168.0.20
-        widget:
-          type: customapi
-          refreshInterval: 600000
-          url: https://192.168.0.20/redfish/v1/Systems/System.Embedded.1
-          username: "{{HOMEPAGE_VAR_IDRAC_USER}}"
-          password: "{{HOMEPAGE_VAR_IDRAC_PASS}}"
-          mappings:
-            - field: PowerState
-              label: Power
-            - field: Status.Health
-              label: Health
-
-- Cameras:
     - Scrypted:
         href: https://scrypted.lab.mitchthedubs.com
         description: Tapo C110 camera system (3x, local RTSP/ONVIF)
         icon: scrypted.png
         ping: 192.168.0.91
 
+- Monitoring:
+    - Uptime Kuma:
+        href: https://status.lab.mitchthedubs.com
+        description: Service uptime + alerts (Discord)
+        icon: uptime-kuma.png
+        widget:
+          type: uptimekuma
+          url: http://uptime-kuma:3001
+          slug: homelab
+
+    - Grafana:
+        href: https://grafana.lab.mitchthedubs.com/d/rYdddlPWk/node-exporter-full?from=now-24h&to=now&timezone=browser&var-ds_prometheus=PBFA97CFB590B2093&var-job=node-exporter-t430&var-nodename=pve&var-node=192.168.0.10:9100&refresh=1m
+        description: Host dashboards (Node Exporter Full)
+        icon: grafana.png
+        siteMonitor: http://grafana:3000
+
+    - Scrutiny:
+        href: https://drives.lab.mitchthedubs.com
+        description: Drive S.M.A.R.T. health
+        icon: scrutiny.png
+        widget:
+          type: scrutiny
+          url: http://192.168.0.172:8082
+
+    - Dozzle:
+        href: https://logs.lab.mitchthedubs.com
+        description: Live container log viewer
+        icon: dozzle.png
+        siteMonitor: http://dozzle:8888
+
+    - UPS (CyberPower):
+        description: Battery + load via NUT -> Prometheus
+        icon: mdi-flash
+        widgets:
+          - type: customapi
+            url: http://prometheus:9090/api/v1/query?query=network_ups_tools_battery_charge
+            refreshInterval: 30000
+            mappings:
+              - field:
+                  data:
+                    result:
+                      0:
+                        value: 1
+                label: Battery
+                format: float
+                suffix: "%"
+          - type: customapi
+            url: http://prometheus:9090/api/v1/query?query=network_ups_tools_ups_load
+            refreshInterval: 30000
+            mappings:
+              - field:
+                  data:
+                    result:
+                      0:
+                        value: 1
+                label: Load
+                format: float
+                suffix: "%"
+
 - Network:
     - AdGuard Home (M920q):
         href: https://adguard.lab.mitchthedubs.com
-        description: Primary tailnet DNS - filtering, *.lab.lan + *.lab.mitchthedubs.com rewrites
+        description: Primary tailnet DNS (NAS runs a synced replica at :8086)
         icon: adguard-home.png
         widget:
           type: adguard
@@ -398,15 +383,6 @@
           username: "{{HOMEPAGE_VAR_ADGUARD_USER}}"
           password: "{{HOMEPAGE_VAR_ADGUARD_PASS}}"
 
-    - AdGuard Home (NAS):
-        href: http://192.168.0.172:8086
-        description: Secondary tailnet DNS (synced replica)
-        icon: adguard-home.png
-        widget:
-          type: adguard
-          url: http://192.168.0.172:8086
-          username: "{{HOMEPAGE_VAR_ADGUARD_USER}}"
-          password: "{{HOMEPAGE_VAR_ADGUARD_PASS}}"
     - UniFi Network (UDR7):
         href: https://192.168.0.1
         description: Router/firewall/switch admin console
@@ -424,23 +400,3 @@
         description: Mesh VPN admin console
         icon: tailscale.png
 
-    - Fail2ban:
-        description: Intrusion prevention (no web UI)
-        icon: fail2ban.png
-
-- Infrastructure:
-    - Cloud Backup (rclone):
-        href: https://status.lab.mitchthedubs.com
-        description: Encrypted weekly to Google Drive (Sun 04:00, keeps 3) - status in Kuma
-        icon: mdi-cloud-upload
-
-    - Nginx:
-        description: Reverse proxy
-        icon: nginx.png
-        siteMonitor: http://nginx:80
-- Home:
-    - Home Assistant:
-        icon: home-assistant.png
-        href: https://ha.lab.mitchthedubs.com
-        description: Smart home
-        siteMonitor: http://192.168.0.91:8123
