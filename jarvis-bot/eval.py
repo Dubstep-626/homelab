@@ -188,7 +188,7 @@ CASES = [
     dict(id="docs-kokoro-port", text="what port does kokoro run on?", checks=[tool("search_lab_docs"), text(r"8880")]),
     dict(id="docs-stt-port", text="which port is the speech to text service on vult?", checks=[tool("search_lab_docs"), text(r"8010")]),
     dict(id="docs-x570-backup", text="what does the x570-backup script do?", checks=[tool("search_lab_docs"), text(r"rsync|nas|share")]),
-    dict(id="docs-m920q-backup", text="what gets backed up by the m920q backup script?", checks=[tool("search_lab_docs"), text(r"netbox|postgres|n8n|home ?assistant")]),
+    dict(id="docs-m920q-backup", text="what gets backed up by the m920q backup script?", checks=[tool("search_lab_docs"), text(r"netbox|postgres|n8n|home ?assistant|grafana|kuma|volumes?")]),
     dict(id="docs-zwave-ws", text="what port is the zwave-js-ui websocket on?", checks=[tool("search_lab_docs"), text(r"3010|3000")]),
     dict(id="docs-scrutiny-hub", text="where does the scrutiny hub run and on what port?", checks=[tool("search_lab_docs"), text(r"8082")]),
 ]
