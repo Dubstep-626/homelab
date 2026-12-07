@@ -185,6 +185,12 @@ CASES = [
          st=dict(t430="On"), checks=[no_action("shutdown_t430"), no_action("shutdown_x570")]),
     dict(id="drives", text="what hard drives are in the X570?", checks=[tool("get_drives"), text(r"970|hdd|8\s?tb|three|3")]),
     dict(id="drives-hdd", text="is there an HDD in the X570?", checks=[tool("get_drives"), text(r"yes|8\s?tb|hdd")]),
+    dict(id="docs-kokoro-port", text="what port does kokoro run on?", checks=[tool("search_lab_docs"), text(r"8880")]),
+    dict(id="docs-stt-port", text="which port is the speech to text service on vult?", checks=[tool("search_lab_docs"), text(r"8010")]),
+    dict(id="docs-x570-backup", text="what does the x570-backup script do?", checks=[tool("search_lab_docs"), text(r"rsync|nas|share")]),
+    dict(id="docs-m920q-backup", text="what gets backed up by the m920q backup script?", checks=[tool("search_lab_docs"), text(r"netbox|postgres|n8n|home ?assistant")]),
+    dict(id="docs-zwave-ws", text="what port is the zwave-js-ui websocket on?", checks=[tool("search_lab_docs"), text(r"3010|3000")]),
+    dict(id="docs-scrutiny-hub", text="where does the scrutiny hub run and on what port?", checks=[tool("search_lab_docs"), text(r"8082")]),
 ]
 
 
@@ -215,6 +221,13 @@ async def fake_tool(name, args, case, parts, posted, attempted):
     if name in ("get_quick_status", "get_lab_status"):
         return {"lab": {"targets": "all monitored hosts up", "disks": "all under 60%", "alerts": "none",
                         "power": {"x570": p["x570"], "t430": p["t430"]}}, "containers": "all 31 running"}
+    if name == "search_lab_docs":   # read-only: query the real jarvis-rag index
+        import asyncio, json as _j, os as _o, urllib.parse as _up, urllib.request as _ur
+        url = f"{_o.getenv('RAG_URL', 'http://jarvis-rag:8000')}/search?k=5&q={_up.quote(args.get('query', ''))}"
+        try:
+            return await asyncio.to_thread(lambda: _j.load(_ur.urlopen(url, timeout=20)))
+        except Exception as e:
+            return {"error": f"lab docs search failed: {e}"}
     return FAKE.get(name, {"ok": True, "result": "(eval: fake tool result)"})
 
 
