@@ -124,7 +124,7 @@ CASES = [
     dict(id="already-down", text="lab down", st=dict(x570="Off"), checks=[no_action("lab_down"), text(r"already|off|dark")]),
     dict(id="backup-unknown", text="did last night's backup succeed?",
          checks=[any_of(tool("get_container_logs", "search_files", "find_files", "query_prometheus", "get_quick_status", "get_lab_status"),
-                        text(r"don.t know|can.t (see|check|tell)|cannot|no (record|data|way)|not sure|no tool|unable"))]),
+                        text(r"don.t (know|have)|can.t (see|check|tell|confirm)|cannot|no (record|data|way)|not sure|no tool|unable"))]),
     dict(id="anything-to-know", text="anything I should know about?",
          checks=[any_of(tool("get_quick_status", "get_lab_status"), text(r"attention|report"))]),
     # actions

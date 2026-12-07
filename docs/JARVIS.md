@@ -13,12 +13,12 @@ Discord ──text──▶ jarvis-bot (Python, Pycord) ──tools──▶ Pro
                   │ STT: jarvis-speech (faster-whisper small.en, CPU, M920q)
                   │ TTS: Kokoro (GPU on X570) → Kokoro (CPU on M920q) → Piper (fallback)
                   ▼
-           Ollama qwen3:14b on the X570 (RTX 4070 SUPER), woken on demand via WoL
+           Ollama gemma4:12b on the X570 (RTX 4070 SUPER), woken on demand via WoL
 ```
 
 | Component | Host | Role |
 |---|---|---|
-| Ollama (`qwen3:14b`) | X570 `deus-vult` | The brain; tool calling. Woken by Wake-on-LAN when needed |
+| Ollama (`gemma4:12b`) | X570 `deus-vult` | The brain; tool calling. Woken by Wake-on-LAN when needed |
 | Open WebUI | M920q (`ai.lab.lan`) | Browser chat with the local models |
 | NetBox | M920q (`netbox.lab.lan`) | Source of truth: devices, interfaces, cabling, IPs, `on-demand` tag |
 | n8n | M920q (`n8n.lab.lan`) | Daily briefing and approval-gated actions |

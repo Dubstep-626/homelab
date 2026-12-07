@@ -103,7 +103,7 @@
         "url": "http://192.168.0.24:11434/api/chat",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: 'qwen3:14b', stream: false, think: false, messages: [ { role: 'system', content: 'You are Jarvis, the assistant that runs the homelab. Write a short morning briefing for Discord (under 900 characters) from the facts given. Lead with anything that needs attention; if nothing does, say the lab is healthy. Be concise and direct, a touch of dry wit is fine. Use only the facts provided; never invent devices or numbers. Do not add a title or heading.' }, { role: 'user', content: $json.facts } ] }) }}",
+        "jsonBody": "={{ JSON.stringify({ model: 'gemma4:12b', stream: false, think: false, messages: [ { role: 'system', content: 'You are Jarvis, the assistant that runs the homelab. Write a short morning briefing for Discord (under 900 characters) from the facts given. Lead with anything that needs attention; if nothing does, say the lab is healthy. Be concise and direct, a touch of dry wit is fine. Use only the facts provided; never invent devices or numbers. Do not add a title or heading.' }, { role: 'user', content: $json.facts } ] }) }}",
         "options": {
           "timeout": 180000
         }

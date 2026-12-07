@@ -15,7 +15,7 @@ I built this to practice the unglamorous parts of running infrastructure: monito
 | Services host | Lenovo ThinkCentre M920q Tiny (i5-8600T, 32 GB, 1 TB NVMe), Debian 13 | Always on. Runs the user-facing stack and Jarvis: nginx, AdGuard (primary), Homepage, Grafana, Prometheus, Uptime Kuma, NetBox, n8n, Open WebUI, control-api, Jarvis services |
 | NAS | UGREEN DXP2800 (Intel N100), UGOS (Debian 12 base) | Always on. One 4 TB WD Red Plus (`/volume1`); keeps NUT, secondary DNS (AdGuard replica), drive health, Jarvis's read-only file index, and the exporters that report on its own hardware |
 | Hypervisor | Dell PowerEdge T430 (2x Xeon E5-2630 v3), Proxmox VE | On demand. iDRAC8 (shared LOM) for out-of-band control; PERC H730 with SSD RAID 6 volumes and a separate HDD volume; 96 GB RAM |
-| Workstation / AI host | X570 (Crosshair VIII Hero, Ryzen 9 3900X, RTX 4070 SUPER 12 GB), Fedora/Windows dual boot | On demand: Wake-on-LAN from the M920q, poweroff over Tailscale SSH. Runs Ollama (`qwen3:14b`) and Kokoro TTS on the GPU for Jarvis; a Gaming mode releases the GPU |
+| Workstation / AI host | X570 (Crosshair VIII Hero, Ryzen 9 3900X, RTX 4070 SUPER 12 GB), Fedora/Windows dual boot | On demand: Wake-on-LAN from the M920q, poweroff over Tailscale SSH. Runs Ollama (`gemma4:12b`) and Kokoro TTS on the GPU for Jarvis; a Gaming mode releases the GPU |
 | Lab nodes (planned) | Donated laptops | To be rebuilt as additional lab nodes |
 | Network | UniFi Dream Router 7 + Flex 2.5G switch + Flex Mini | UniFi data exported to Prometheus via unpoller |
 | Power | CyberPower SL700U UPS | USB to the NAS; NAS is the NUT primary, the M920q and Proxmox host are NUT secondaries. NAS, T430 and M920q on battery outlets; switches powered from the UPS's USB ports |
@@ -60,7 +60,7 @@ flowchart LR
   JB -->|token| JF
 
   subgraph X570["X570 - on demand"]
-    OL["Ollama qwen3:14b<br/>Kokoro TTS on GPU"]
+    OL["Ollama gemma4:12b<br/>Kokoro TTS on GPU"]
   end
   JB --> OL
   CA -->|"WoL / Tailscale SSH"| OL
@@ -107,7 +107,7 @@ The T430 idles at well over 100 W and the X570 isn't much better. Only what must
 
 ## Jarvis: local AI operator
 
-Jarvis is a Discord bot backed by a local LLM (Ollama `qwen3:14b` on the X570's RTX 4070 SUPER) with a fixed set of tools:
+Jarvis is a Discord bot backed by a local LLM (Ollama `gemma4:12b` on the X570's RTX 4070 SUPER) with a fixed set of tools:
 
 - **Reads:** Prometheus metrics, NetBox inventory (devices, ports, cabling, IPs), container logs through a GET-only Docker socket proxy, a read-only full-text index of the NAS, weather, headlines and private web search (SearXNG).
 - **Daily briefing:** n8n wakes the X570, gathers facts, has the model write a briefing, posts it to Discord, and puts the X570 back the way it found it. A push monitor alerts if a morning run is missed.

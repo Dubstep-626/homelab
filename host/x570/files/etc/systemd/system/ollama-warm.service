@@ -5,7 +5,7 @@ After=ollama.service network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/ollama-warm qwen3:14b
+ExecStart=/usr/local/sbin/ollama-warm gemma4:12b
 
 [Install]
 WantedBy=multi-user.target
