@@ -1,5 +1,6 @@
 // Jarvis voice: joins the owner's voice channel, listens (DAVE-capable @discordjs/voice),
-// transcribes with jarvis-speech, asks jarvis-bot, and speaks the reply with Piper.
+// transcribes with jarvis-speech, asks jarvis-bot, and speaks the reply with Kokoro (Piper fallback),
+// sentence by sentence so the first one plays while the rest are synthesized.
 const { Client, GatewayIntentBits, Events } = require('discord.js');
 const {
   joinVoiceChannel, getVoiceConnection, EndBehaviorType, createAudioPlayer,
@@ -61,6 +62,10 @@ const TTS_ENGINE = (process.env.TTS_ENGINE || 'kokoro').toLowerCase();
 const KOKORO_URLS = (process.env.KOKORO_URLS || process.env.KOKORO_URL || 'http://kokoro:8880').split(',').map((u) => u.trim()).filter(Boolean);
 const KOKORO_VOICE = process.env.KOKORO_VOICE || 'bm_george';
 const KOKORO_SPEED = parseFloat(process.env.KOKORO_SPEED || '1.0');
+// Sentence streaming: synthesize the reply one sentence at a time and start playing the first while the
+// rest are still being made. Short sentences ("Yes, sir.") are merged into the next so clips aren't blips.
+const TTS_STREAM = (process.env.TTS_STREAM || 'true') === 'true';
+const STREAM_MIN_CHARS = parseInt(process.env.STREAM_MIN_CHARS || '20', 10);
 const MIN_RMS = parseInt(process.env.MIN_RMS || '350', 10);
 const MIC_FILTER = process.env.MIC_FILTER || 'highpass=f=100,lowpass=f=7000,afftdn=nf=-25';
 
@@ -161,19 +166,64 @@ async function synth(text) {
   return Buffer.from(await r.arrayBuffer());
 }
 
+// Split spoken text into sentences: break after . ! ? followed by a space and a capital, digit or quote,
+// but not after common abbreviations; decimals ("21.5") have no space after the dot, so they stay whole.
+const ABBR = /\b(?:mr|mrs|ms|dr|st|vs|etc|e\.g|i\.e|approx)\.$/i;
+function sentences(text) {
+  const raw = []; let start = 0; let m;
+  const re = /[.!?]+["')\]]?\s+(?=["'(\[]?[A-Z0-9])/g;
+  while ((m = re.exec(text))) {
+    const piece = text.slice(start, m.index + m[0].trimEnd().length).trim();
+    if (ABBR.test(piece)) continue;
+    raw.push(piece); start = m.index + m[0].length;
+  }
+  if (text.slice(start).trim()) raw.push(text.slice(start).trim());
+  const out = [];
+  for (const p of raw) {
+    if (out.length && out[out.length - 1].length < STREAM_MIN_CHARS) out[out.length - 1] += ` ${p}`;
+    else out.push(p);
+  }
+  return out;
+}
+
+// One piece of speech -> Ogg/Opus, encoded up front with ffmpeg's native libopus so playback never waits on
+// a real-time JS encoder (that was the stutter). Returns null on failure so one bad sentence doesn't sink the rest.
+async function toOgg(text) {
+  try {
+    const wav = await synth(text);
+    return await ffmpeg(['-i', 'pipe:0', '-ar', '48000', '-ac', '2', '-c:a', 'libopus', '-b:a', '96k', '-f', 'ogg', 'pipe:1'], wav);
+  } catch (e) {
+    log(`tts failed for ${JSON.stringify(text.slice(0, 60))}: ${e.message}`);
+    return null;
+  }
+}
+
+async function playOgg(ogg) {
+  player.play(createAudioResource(Readable.from([ogg]), { inputType: StreamType.OggOpus }));
+  await entersState(player, AudioPlayerStatus.Playing, 10_000).catch(() => {});
+  await entersState(player, AudioPlayerStatus.Idle, 180_000).catch(() => {});
+}
+
 async function say(text, lap = {}) {
   const ts = Date.now();
   const clean = forSpeech(text);
   if (!clean) return;
-  const wav = await synth(clean);
-  // Encode the whole reply to Ogg/Opus up front with ffmpeg's native libopus,
-  // so playback never waits on a real-time JS encoder (that was the stutter).
-  const ogg = await ffmpeg(['-i', 'pipe:0', '-ar', '48000', '-ac', '2', '-c:a', 'libopus', '-b:a', '96k', '-f', 'ogg', 'pipe:1'], wav);
-  lap.tts = Date.now() - ts;
-  player.play(createAudioResource(Readable.from([ogg]), { inputType: StreamType.OggOpus }));
-  await entersState(player, AudioPlayerStatus.Playing, 10_000).catch(() => {});
-  await entersState(player, AudioPlayerStatus.Idle, 180_000).catch(() => {});
+  const parts = TTS_STREAM ? sentences(clean) : [clean];
+  // Synthesis runs one sentence after another (Kokoro works through them serially anyway) and playback follows
+  // right behind, so Jarvis starts talking as soon as the first sentence is ready.
+  let chain = Promise.resolve();
+  const clips = parts.map((p) => (chain = chain.then(() => toOgg(p))));
+  let played = 0;
+  for (const clip of clips) {
+    const ogg = await clip;
+    if (!ogg) continue;
+    if (!played) lap.tts = Date.now() - ts;   // time to first audio
+    played += 1;
+    await playOgg(ogg);
+  }
   lastSpokeEnd = Date.now();
+  if (parts.length > 1) log(`spoke ${played}/${parts.length} sentences, first audio after ${lap.tts ?? '-'} ms, all done ${Date.now() - ts} ms`);
+  if (!played) throw new Error('tts produced no audio');
 }
 
 // ---------- speech-to-text with GPU -> CPU fallback ----------
@@ -390,7 +440,7 @@ async function handleUtterance(pcm) {
     if (ignored) { log(`ignored: not addressed to Jarvis (${lap.llm} ms check)`); noteForeign(text); return; }   // room conversation counts as noise too
     log('reply:', JSON.stringify(reply));
     await say(reply || "I didn't get an answer.", lap);
-    log(`timing: stt ${lap.stt}ms | llm ${lap.llm}ms | tts ${lap.tts}ms | total-to-voice ${lap.stt + lap.llm + lap.tts}ms (+${SILENCE_MS}ms silence wait)`);
+    log(`timing: stt ${lap.stt}ms | llm ${lap.llm}ms | tts-first-audio ${lap.tts}ms | total-to-voice ${lap.stt + lap.llm + (lap.tts || 0)}ms (+${SILENCE_MS}ms silence wait)`);
   } catch (e) {
     log('utterance failed:', e.message);
     await say('Apologies, sir, something went wrong on my end.').catch(() => {});
