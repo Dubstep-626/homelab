@@ -15,7 +15,7 @@ Environment="OLLAMA_KV_CACHE_TYPE=q8_0"
 ```
 
 Flash attention plus the q8_0 KV cache roughly halves the context memory, so `qwen3:14b` (8k context) and Kokoro fit together at 100% GPU. Check with `ollama ps`.
-Models: `qwen3:14b` (Jarvis), `llama3.1:8b`.
+Models: `gemma4:12b` (Jarvis), `qwen3:14b` (fallback), `llama3.1:8b`.
 
 Firewall (Ollama only from the M920q, LAN and Tailscale):
 

@@ -227,6 +227,6 @@ async def shortcut(user_text: str, channel_id=None):
 
 
 def needs_thinking(text: str) -> bool:
-    """qwen3 reasoning only where it pays: conditions, multi-step asks, long messages."""
+    """Model reasoning (where supported) only where it pays: conditions, multi-step asks, long messages."""
     return bool(_COND.search(text) or re.search(r"\b(then|and then|after that|compare|why)\b", text, re.I)
                 or len(text.split()) > 25)

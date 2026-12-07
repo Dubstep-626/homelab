@@ -36,7 +36,7 @@ Discord ──text──▶ jarvis-bot (Python, Pycord) ──tools──▶ Pro
 
 1. **Local LLM**: Ollama on the X570, Open WebUI on the M920q.
 2. **Knowledge base**: NetBox models every device, port, cable and IP. Jarvis reads it with a read-only API token.
-3. **Daily briefing**: n8n wakes the X570 at 6:56, gathers Prometheus + NetBox facts, has qwen3 write a briefing, posts it to Discord, and shuts the X570 back down only if it was off before. On-demand machines (NetBox tag `on-demand`) being off is reported as normal. A Kuma push monitor alerts if a morning run is missed.
+3. **Daily briefing**: n8n wakes the X570 at 6:56, gathers Prometheus + NetBox facts, has gemma4:12b write a briefing, posts it to Discord, and shuts the X570 back down only if it was off before. On-demand machines (NetBox tag `on-demand`) being off is reported as normal. A Kuma push monitor alerts if a morning run is missed.
 4. **Approval-gated actions**: anything that changes state goes through n8n's Discord *send and wait for approval*. Allowed actions are an allowlist (`wake_x570`, `shutdown_x570`, `power_on_t430`, `shutdown_t430`).
 5. **Conversational interface**: text in `#jarvis` (owner only), then voice. Wake word "Jarvis"; replies are spoken and echoed to `#jarvis`.
 

@@ -1,7 +1,7 @@
 """Jarvis - Discord text bot (entry point; the code lives in jarvis/) for the homelab (Phase 5a).
 
 Listens in #jarvis (and on @mentions) for messages from the owner only, thinks with
-qwen3 on the X570 via Ollama tool calling, reads the lab through Prometheus,
+gemma4:12b on the X570 via Ollama tool calling, reads the lab through Prometheus,
 NetBox and control-api, and routes anything that changes state through the n8n
 approval workflow (Approve/Deny buttons in Discord). It never acts directly.
 """
