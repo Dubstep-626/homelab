@@ -208,6 +208,7 @@ services:
       - homelab
     volumes:
       - ./homepage-config:/app/config   # no Docker socket: no services.yaml entry uses a docker server
+      - ./homepage-images:/app/public/images:ro
     environment:
       - PUID=0
       - PGID=0
