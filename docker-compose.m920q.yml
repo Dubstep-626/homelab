@@ -41,6 +41,8 @@ services:
     volumes:
       - ./:/repo:ro
       - /opt/homelab/jarvis-rag:/data
+    networks:
+      - homelab
 
   # --- Reverse proxy ---------------------------------------------------
   nginx:

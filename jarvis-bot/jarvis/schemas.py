@@ -139,4 +139,10 @@ TOOLS = [
         "name": "forget",
         "description": "Delete a remembered fact by its number from REMEMBERED.",
         "parameters": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}}},
+    {"type": "function", "function": {
+        "name": "search_lab_docs",
+        "description": "Search Mitch's homelab repo (READMEs, docs, compose files, configs, scripts, systemd units) for how something in the lab is set up or works: which port/IP/path a service uses, what a script or workflow does, how Lab Up/Down or backups work, where something is configured. Use this instead of guessing about lab setup. Returns excerpts with file paths; name the file you answer from. For documents on the NAS use search_files instead.",
+        "parameters": {"type": "object", "properties": {
+            "query": {"type": "string", "description": "What to look up, e.g. 'kokoro port', 'how does lab down decide what to shut off'"}},
+            "required": ["query"]}}},
 ]

@@ -203,3 +203,23 @@ async def tool_get_drives(args):
                     "temp_c": smart.get("temp"), "power_on_hours": smart.get("power_on_hours")})
     out.sort(key=lambda x: (x["host"] or "", str(x["where"])))
     return {"count": len(out), "drives": out} if out else {"error": f"Scrutiny has no drives for '{args.get('host')}'"}
+
+
+async def tool_search_lab_docs(args):
+    """Semantic search over the homelab repo via the jarvis-rag service (keyword fallback when vult is off)."""
+    import os, urllib.parse
+    from . import net
+    from .config import T
+    q = (args.get("query") or "").strip()
+    if not q:
+        return {"error": "query required"}
+    base = os.getenv("RAG_URL", "http://jarvis-rag:8000")
+    res = await net.http_json("GET", f"{base}/search?k=5&q={urllib.parse.quote(q)}", timeout=T(20))
+    if not isinstance(res, dict) or "http_status" in res or "error" in res:
+        return {"error": f"lab docs search failed: {res}"}
+    hits = res.get("results") or []
+    if not hits:
+        return {"result": "Nothing in the lab repo matched that."}
+    return {"mode": res.get("mode"),
+            "note": "Answer only from these excerpts and name the file. If they don't contain the answer, say so.",
+            "results": hits}

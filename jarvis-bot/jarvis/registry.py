@@ -26,6 +26,7 @@ TOOL_FUNCS = {
     "web_search": tools_web.tool_search,
     "fetch_page": tools_web.tool_fetch,
     "request_action": lab_actions.tool_request_action,
+    "search_lab_docs": tools_lab.tool_search_lab_docs,
 }
 
 
