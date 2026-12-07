@@ -1,7 +1,35 @@
 ---
-# For configuration options and examples, please see:
 # https://gethomepage.dev/configs/settings/
+title: Deus Lab
+theme: dark
+color: slate
+headerStyle: clean
+cardBlur: md
+statusStyle: dot
+hideVersion: true
+useEqualHeights: true
+target: _self
 
 providers:
   openweathermap: openweathermapapikey
   weatherapi: weatherapiapikey
+
+quicklaunch:
+  searchDescriptions: true
+  provider: duckduckgo
+
+layout:
+  Control:
+    style: row
+    columns: 4
+    icon: mdi-tune-variant
+  Hosts:
+    style: row
+    columns: 4
+    icon: mdi-server-network
+  Home:
+    icon: mdi-home-assistant
+  Monitoring:
+    icon: mdi-chart-line
+  Network:
+    icon: mdi-lan

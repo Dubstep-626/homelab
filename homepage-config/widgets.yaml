@@ -1,6 +1,25 @@
 ---
 # https://gethomepage.dev/configs/info-widgets/
 
+- greeting:
+    text_size: xl
+    text: Deus Lab
+
+- datetime:
+    text_size: l
+    format:
+      dateStyle: long
+      timeStyle: short
+      hour12: true
+
+- openmeteo:
+    label: Montevallo
+    latitude: 33.10
+    longitude: -86.86
+    timezone: America/Chicago
+    units: imperial
+    cache: 15
+
 - resources:
     label: M920q
     cpu: true
