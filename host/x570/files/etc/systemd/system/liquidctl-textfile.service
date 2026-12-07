@@ -1,0 +1,7 @@
+[Unit]
+Description=Read the H115i AIO with liquidctl for node_exporter
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/liquidctl-textfile

@@ -46,6 +46,29 @@ groups:
           summary: "{{ $labels.host }} {{ $labels.chip }}/{{ $labels.sensor }} at {{ $value | printf \"%.0f\" }} C"
 
 
+      # vult's H115i AIO (liquidctl-textfile on the X570); vult is on-demand, so these fire only while it's up
+      - alert: AioPumpSlow
+        expr: liquidctl_pump_rpm < 1000
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.host }} AIO pump at {{ $value | printf \"%.0f\" }} rpm (normal ~2400) - check the CPU cooler"
+
+      - alert: AioCoolantHot
+        expr: liquidctl_liquid_temp_celsius > 45
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.host }} AIO coolant at {{ $value | printf \"%.1f\" }} C"
+
+      - alert: AioCollectorStale
+        expr: (liquidctl_up == 0 or time() - liquidctl_last_success_timestamp_seconds > 300) and on (instance) up == 1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.host }} can't read the AIO (liquidctl-textfile failing)"
+
+
   - name: drives
     rules:
       - alert: SmartFailing

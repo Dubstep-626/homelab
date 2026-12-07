@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""H115i Platinum -> node_exporter textfile metrics (liquidctl_*).
+
+Run by liquidctl-textfile.timer every 30 s. Initializes the cooler once per boot
+(liquidctl's default balanced pump mode, the same as a manual `liquidctl initialize`),
+then writes liquid temp, pump and fan speed/duty atomically. On failure it writes
+liquidctl_up 0 so Prometheus sees a broken collector instead of stale numbers.
+"""
+import json, os, subprocess, sys, time
+
+MATCH = os.environ.get("LIQUIDCTL_MATCH", "H115i")
+DEV = os.environ.get("LIQUIDCTL_LABEL", "h115i")
+OUT = os.environ.get("TEXTFILE_DIR", "/var/lib/node_exporter/textfile") + "/liquidctl.prom"
+FLAG = "/run/liquidctl-textfile.initialized"
+LQ = "/usr/local/bin/liquidctl"
+
+
+def run(*args):
+    return subprocess.run([LQ, "--match", MATCH, *args], capture_output=True, text=True, timeout=20, check=True).stdout
+
+
+def write(lines):
+    tmp = OUT + ".tmp"
+    with open(tmp, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    os.replace(tmp, OUT)
+
+
+def main():
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    L = [f'# HELP liquidctl_up 1 if the last read of the AIO worked', f'# TYPE liquidctl_up gauge']
+    try:
+        if not os.path.exists(FLAG):
+            run("initialize")
+            open(FLAG, "w").close()
+        devs = json.loads(run("status", "--json"))
+        status = {s["key"]: s["value"] for s in devs[0]["status"]}
+    except Exception as e:
+        print(f"liquidctl read failed: {e}", file=sys.stderr)
+        write(L + [f'liquidctl_up{{device="{DEV}"}} 0'])
+        return 1
+    m = [f'liquidctl_up{{device="{DEV}"}} 1',
+         f'liquidctl_last_success_timestamp_seconds{{device="{DEV}"}} {time.time():.0f}']
+    for key, val in status.items():
+        k = key.lower()
+        if k == "liquid temperature":
+            m.append(f'liquidctl_liquid_temp_celsius{{device="{DEV}"}} {val}')
+        elif k == "pump speed":
+            m.append(f'liquidctl_pump_rpm{{device="{DEV}"}} {val}')
+        elif k == "pump duty":
+            m.append(f'liquidctl_pump_duty_percent{{device="{DEV}"}} {val}')
+        elif k.startswith("fan ") and k.endswith(" speed"):
+            m.append(f'liquidctl_fan_rpm{{device="{DEV}",fan="{k.split()[1]}"}} {val}')
+        elif k.startswith("fan ") and k.endswith(" duty"):
+            m.append(f'liquidctl_fan_duty_percent{{device="{DEV}",fan="{k.split()[1]}"}} {val}')
+    write(L + m)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

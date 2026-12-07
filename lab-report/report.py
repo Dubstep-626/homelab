@@ -84,6 +84,7 @@ TS_IGNORE = set(E("TS_IGNORE", "").split())        # tailnet devices allowed to 
 SETTLE = int(E("SCRAPE_SETTLE", "90"))             # s after Lab Up before reading Prometheus
 DISK_WARN, RAM_WARN, TEMP_WARN = (float(E("DISK_WARN", "85")), float(E("RAM_WARN", "90")),
                                   float(E("TEMP_WARN", "80")))
+AIO_PUMP_MIN, AIO_LIQUID_MAX = float(E("AIO_PUMP_MIN", "1000")), float(E("AIO_LIQUID_MAX", "45"))
 PROBES = pairs(E("PROBES", "netbox=http://netbox:8080/login/ n8n=http://n8n:5678/healthz homepage=http://homepage:3000/ "
                            "grafana=http://grafana:3000/api/health prometheus=http://prometheus:9090/-/ready "
                            "kuma=http://uptime-kuma:3001/ control-api=http://control-api:5000/x570/status "
@@ -333,6 +334,20 @@ async def c_raid():
     for r in req:
         out.setdefault(key(r["metric"]), {})["required"] = int(float(r["value"][1]))
     return [{"host": h, "device": d, **v} for (h, d), v in sorted(out.items())]
+
+
+async def c_aio():
+    """vult's H115i via liquidctl-textfile: now, 7-day pump low and coolant peak."""
+    q = {"up": "liquidctl_up", "liquid": "liquidctl_liquid_temp_celsius",
+         "liquid7": "max_over_time(liquidctl_liquid_temp_celsius[7d])", "pump": "liquidctl_pump_rpm",
+         "pump7": "min_over_time(liquidctl_pump_rpm[7d])", "pump_avg7": "avg_over_time(liquidctl_pump_rpm[7d])"}
+    res = await asyncio.gather(*(prom(v) for v in q.values()))
+    out = {}
+    for k, rows in zip(q, res):
+        for r in rows:
+            d = out.setdefault((r["metric"].get("host", "?"), r["metric"].get("device", "?")), {})
+            d[k] = float(r["value"][1])
+    return [{"host": h, "device": dev, **v} for (h, dev), v in sorted(out.items())]
 
 
 async def c_idrac():
@@ -696,6 +711,24 @@ def build(r):
           f"{a.get('active', 0)}/{need} disks" + (f" · {a['failed']} failed" if a.get("failed") else ""))
         if not ok:
             attn.append(f"{a['host'].upper()} RAID {a['device']} not healthy ({a.get('state', '?')})")
+    aio = r.get("aio") or []
+    for a in aio:
+        name = f"{a['host'].upper()} AIO ({a['device']})"
+        if not a.get("up"):
+            L(f"❌ {name}: liquidctl can't read it")
+            attn.append(f"{name} not reporting (liquidctl-textfile)")
+            continue
+        bad = []
+        if (a.get("pump7") or 0) < AIO_PUMP_MIN:
+            bad.append(f"pump dropped to {f0(a.get('pump7'))} rpm")
+        if (a.get("liquid7") or 0) >= AIO_LIQUID_MAX:
+            bad.append(f"coolant peaked at {a['liquid7']:.1f}°C")
+        L(f"{'❌' if bad else '✅'} {name}: coolant {a.get('liquid', 0):.1f}°C (7d peak {f0(a.get('liquid7'), '°C')}) · "
+          f"pump {f0(a.get('pump'))} rpm (7d low {f0(a.get('pump7'))}, avg {f0(a.get('pump_avg7'))})")
+        attn += [f"{name} {b}" for b in bad]
+    if not aio and (r["hosts"] or {}).get("x570", {}).get("cpu") is not None:
+        L("❌ X570 AIO: no liquidctl metrics")
+        attn.append("X570 AIO not reporting (liquidctl-textfile)")
     if r["idrac"]:
         i = r["idrac"]
         for c in i["controllers"]:
@@ -821,11 +854,12 @@ async def run_report(do_lab=True, post=True):
         except Exception as e:
             errors.append(f"Lab Up: {e}")
     pnow = await safe("power", power(), errors) or {}
-    keys = ["hosts", "targets", "ups", "scrutiny", "raid", "idrac", "containers", "adguard", "sentinel", "tailscale", "agents",
+    keys = ["hosts", "targets", "ups", "scrutiny", "raid", "aio", "idrac", "containers", "adguard", "sentinel", "tailscale", "agents",
             "services"]
     vals = await asyncio.gather(
         safe("hosts", c_hosts(), errors), safe("targets", c_targets(), errors), safe("ups", c_ups(), errors),
         safe("scrutiny", c_scrutiny(), errors), safe("raid", c_raid(), errors),
+        safe("aio", c_aio(), errors),
         safe("idrac", c_idrac(), errors) if pnow.get("t430") else asyncio.sleep(0),
         safe("containers", c_containers(), errors), safe("adguard", c_adguard(), errors),
         safe("sentinel", c_sentinel(), errors), safe("tailscale", c_tailscale(), errors),
