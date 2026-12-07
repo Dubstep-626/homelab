@@ -2,8 +2,8 @@
 """H115i Platinum -> node_exporter textfile metrics (liquidctl_*).
 
 Run by liquidctl-textfile.timer every 30 s. Initializes the cooler once per boot
-(liquidctl's default balanced pump mode, the same as a manual `liquidctl initialize`),
-then writes liquid temp, pump and fan speed/duty atomically. On failure it writes
+(liquidctl's default balanced pump mode) and sets a coolant-temperature fan curve
+right after, since initialize leaves the Platinum's fans at 100%. Then it writes liquid temp, pump and fan speed/duty atomically. On failure it writes
 liquidctl_up 0 so Prometheus sees a broken collector instead of stale numbers.
 """
 import json, os, subprocess, sys, time
@@ -13,6 +13,8 @@ DEV = os.environ.get("LIQUIDCTL_LABEL", "h115i")
 OUT = os.environ.get("TEXTFILE_DIR", "/var/lib/node_exporter/textfile") + "/liquidctl.prom"
 FLAG = "/run/liquidctl-textfile.initialized"
 LQ = "/usr/local/bin/liquidctl"
+# pairs of coolant C, fan duty %: 25% at 20 C ... 100% at 45 C (quiet at ~450 rpm when idle)
+FAN_CURVE = os.environ.get("LIQUIDCTL_FAN_CURVE", "20 25 30 30 35 50 40 80 45 100").split()
 
 
 def run(*args):
@@ -32,6 +34,7 @@ def main():
     try:
         if not os.path.exists(FLAG):
             run("initialize")
+            run("set", "fan", "speed", *FAN_CURVE)
             open(FLAG, "w").close()
         devs = json.loads(run("status", "--json"))
         status = {s["key"]: s["value"] for s in devs[0]["status"]}
