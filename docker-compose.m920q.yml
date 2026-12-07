@@ -32,6 +32,15 @@ services:
     volumes:
       - open-webui-data:/app/backend/data
 
+  jarvis-rag:
+    build: ./jarvis-rag
+    container_name: jarvis-rag
+    restart: unless-stopped
+    environment:
+      - OLLAMA_URL=http://192.168.0.24:11434
+    volumes:
+      - ./:/repo:ro
+      - /opt/homelab/jarvis-rag:/data
 
   # --- Reverse proxy ---------------------------------------------------
   nginx:
