@@ -66,6 +66,9 @@ const KOKORO_SPEED = parseFloat(process.env.KOKORO_SPEED || '1.0');
 // rest are still being made. Short sentences ("Yes, sir.") are merged into the next so clips aren't blips.
 const TTS_STREAM = (process.env.TTS_STREAM || 'true') === 'true';
 const STREAM_MIN_CHARS = parseInt(process.env.STREAM_MIN_CHARS || '20', 10);
+// Ask jarvis-bot to stream its reply: it sends each sentence as the model writes it (NDJSON {"say"} lines),
+// then a final line whose "rest" is anything still unspoken. An older bot answering plain JSON still works.
+const BOT_STREAM = (process.env.BOT_STREAM || 'true') === 'true';
 const MIN_RMS = parseInt(process.env.MIN_RMS || '350', 10);
 const MIC_FILTER = process.env.MIC_FILTER || 'highpass=f=100,lowpass=f=7000,afftdn=nf=-25';
 
@@ -204,26 +207,82 @@ async function playOgg(ogg) {
   await entersState(player, AudioPlayerStatus.Idle, 180_000).catch(() => {});
 }
 
-async function say(text, lap = {}) {
+// Ordered speech queue: push() text as it arrives; synthesis runs one piece after another and playback follows
+// right behind, so the first sentence plays while later ones are still being written or synthesized.
+function makeSpeaker(lap = {}) {
   const ts = Date.now();
-  const clean = forSpeech(text);
-  if (!clean) return;
-  const parts = TTS_STREAM ? sentences(clean) : [clean];
-  // Synthesis runs one sentence after another (Kokoro works through them serially anyway) and playback follows
-  // right behind, so Jarvis starts talking as soon as the first sentence is ready.
-  let chain = Promise.resolve();
-  const clips = parts.map((p) => (chain = chain.then(() => toOgg(p))));
-  let played = 0;
-  for (const clip of clips) {
-    const ogg = await clip;
-    if (!ogg) continue;
-    if (!played) lap.tts = Date.now() - ts;   // time to first audio
-    played += 1;
-    await playOgg(ogg);
-  }
-  lastSpokeEnd = Date.now();
-  if (parts.length > 1) log(`spoke ${played}/${parts.length} sentences, first audio after ${lap.tts ?? '-'} ms, all done ${Date.now() - ts} ms`);
+  let synthChain = Promise.resolve(); let playChain = Promise.resolve(); let played = 0; let queued = 0;
+  return {
+    push(text) {
+      const clean = forSpeech(text || '');
+      if (!clean) return;
+      for (const part of (TTS_STREAM ? sentences(clean) : [clean])) {
+        queued += 1;
+        const clip = (synthChain = synthChain.then(() => toOgg(part)));
+        playChain = playChain.then(async () => {
+          const ogg = await clip;
+          if (!ogg) return;
+          if (!played) { lap.tts = Date.now() - ts; lap.audioAt = Date.now(); }   // first audio
+          played += 1;
+          await playOgg(ogg);
+        });
+      }
+    },
+    async done() {
+      await playChain;
+      if (queued) lastSpokeEnd = Date.now();
+      return { played, queued, ms: Date.now() - ts };
+    },
+  };
+}
+
+async function say(text, lap = {}) {
+  const sp = makeSpeaker(lap);
+  sp.push(text);
+  const { played, queued, ms } = await sp.done();
+  if (!queued) return;
+  if (queued > 1) log(`spoke ${played}/${queued} sentences, first audio after ${lap.tts ?? '-'} ms, all done ${ms} ms`);
   if (!played) throw new Error('tts produced no audio');
+}
+
+// POST /ask and speak the reply, sentence by sentence as the bot streams it. Returns the bot's final object.
+async function askAndSpeak(body, lap, t0) {
+  const res = await fetch(`${BOT}/ask`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...body, stream: BOT_STREAM }), signal: AbortSignal.timeout(290_000),
+  });
+  const sp = makeSpeaker(lap);
+  let final = null;
+  if ((res.headers.get('content-type') || '').includes('ndjson') && res.body) {
+    const dec = new TextDecoder(); let buf = '';
+    const take = (line) => {
+      if (!line.trim()) return;
+      const msg = JSON.parse(line);
+      if (msg.say !== undefined) {
+        if (lap.firstSay === undefined) lap.firstSay = Date.now() - t0 - lap.stt;
+        sp.push(msg.say);
+      } else final = msg;
+    };
+    for await (const chunk of res.body) {
+      buf += dec.decode(chunk, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf('\n')) >= 0) { take(buf.slice(0, nl)); buf = buf.slice(nl + 1); }
+    }
+    take(buf + dec.decode());
+  } else {
+    const j = await res.json();
+    final = { ...j, rest: j.rest ?? j.reply };
+  }
+  final = final || {};
+  lap.llm = Date.now() - t0 - lap.stt;
+  if (final.ignored) return final;
+  log('reply:', JSON.stringify(final.reply), final.streamed ? `(streamed${final.rest ? `, rest ${JSON.stringify(final.rest)}` : ''})` : '');
+  if (final.rest) sp.push(final.rest);
+  else if (!final.streamed) sp.push("I didn't get an answer.");
+  const { played, queued, ms } = await sp.done();
+  if (queued > 1) log(`spoke ${played}/${queued} pieces, all done ${ms} ms`);
+  if (queued && !played) throw new Error('tts produced no audio');
+  return final;
 }
 
 // ---------- speech-to-text with GPU -> CPU fallback ----------
@@ -430,17 +489,11 @@ async function handleUtterance(pcm) {
     const brain = await fetch(`${BOT}/brain`, { signal: AbortSignal.timeout(10_000) })
       .then((r) => r.json()).catch(() => ({ up: false }));
     if (!brain.up) await say('One moment, I need to wake up the X570.');
-    const res = await fetch(`${BOT}/ask`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      // open_mic: no wake word was said, so the bot first checks the words were meant for Jarvis
-      body: JSON.stringify({ text: ex.cmd, open_mic: !ex.wake, noisy: noisyNow() }), signal: AbortSignal.timeout(290_000),
-    });
-    const { reply, ignored } = await res.json();
-    lap.llm = Date.now() - t0 - lap.stt;
-    if (ignored) { log(`ignored: not addressed to Jarvis (${lap.llm} ms check)`); noteForeign(text); return; }   // room conversation counts as noise too
-    log('reply:', JSON.stringify(reply));
-    await say(reply || "I didn't get an answer.", lap);
-    log(`timing: stt ${lap.stt}ms | llm ${lap.llm}ms | tts-first-audio ${lap.tts}ms | total-to-voice ${lap.stt + lap.llm + (lap.tts || 0)}ms (+${SILENCE_MS}ms silence wait)`);
+    // open_mic: no wake word was said, so the bot first checks the words were meant for Jarvis
+    const final = await askAndSpeak({ text: ex.cmd, open_mic: !ex.wake, noisy: noisyNow() }, lap, t0);
+    if (final.ignored) { log(`ignored: not addressed to Jarvis (${lap.llm} ms check)`); noteForeign(text); return; }   // room conversation counts as noise too
+    log(`timing: stt ${lap.stt}ms | first sentence from bot ${lap.firstSay ?? '-'}ms | bot done ${lap.llm}ms | ` +
+      `total-to-voice ${lap.audioAt ? lap.audioAt - t0 : '-'}ms (+${SILENCE_MS}ms silence wait)`);
   } catch (e) {
     log('utterance failed:', e.message);
     await say('Apologies, sir, something went wrong on my end.').catch(() => {});

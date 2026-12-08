@@ -34,21 +34,108 @@ def model_options(think: bool) -> dict:
 MAX_TOKENS_THINK = int(os.getenv("JARVIS_MAX_TOKENS_THINK", "3000"))
 
 
-async def ask(channel_id: int, user_text: str, extra_system: str = "") -> str:
+# ---- sentence streaming (voice) ----
+# On a round that can only end in plain text, the reply is streamed from Ollama and handed to on_sentence one
+# sentence at a time, so jarvis-voice speaks sentence 1 while the model writes the rest. Each sentence is checked
+# against the same regex guards the full reply gets; the first hit stops streaming and the normal path decides.
+STREAM_MIN_CHARS = int(os.getenv("JARVIS_STREAM_MIN_CHARS", "20"))   # shorter bits wait for the next sentence
+_SENT_END = re.compile(r"[.!?]+[\"')\]]?\s+(?=[\"'(\[]?[A-Z0-9])")
+_ABBR = re.compile(r"\b(?:mr|mrs|ms|dr|st|vs|etc|e\.g|i\.e|approx)\.$", re.I)
+
+
+def _norm(t: str) -> str:
+    return " ".join((t or "").split())
+
+
+class SentenceStream:
+    def __init__(self, emit, checks, spoken: list):
+        self.buf, self.pending, self.emit, self.checks, self.spoken, self.ok = "", "", emit, checks, spoken, True
+
+    async def feed(self, text: str):
+        self.buf += text
+        while self.ok:
+            cut = None
+            for m in _SENT_END.finditer(self.buf):
+                end = m.start() + len(m.group(0).rstrip())
+                if not _ABBR.search(self.buf[:end]):
+                    cut = (end, m.end())
+                    break
+            if not cut:
+                return
+            piece, self.buf = self.buf[:cut[0]].strip(), self.buf[cut[1]:]
+            await self._add(piece)
+
+    async def _add(self, piece: str, final: bool = False):
+        self.pending = f"{self.pending} {piece}".strip()
+        if not self.pending or (len(self.pending) < STREAM_MIN_CHARS and not final):
+            return
+        sent, self.pending = self.pending, ""
+        hit = next((rx.pattern[:40] for rx in self.checks if rx.search(sent)), None)
+        if hit:
+            self.ok = False
+            log.info("stream: stopped at %r (guard %s...)", sent[:80], hit)
+            return
+        self.spoken.append(sent)
+        try:
+            await self.emit(sent)
+        except Exception as e:
+            log.warning("stream: emit failed (%s)", e)
+
+    async def flush(self):
+        if self.ok:
+            rest, self.buf = self.buf.strip(), ""
+            await self._add(rest, final=True)
+
+
+async def _chat_streamed(payload: dict, ss: SentenceStream) -> dict:
+    content, calls, done_reason = [], [], None
+    async with net.session.post(f"{OLLAMA}/api/chat", json={**payload, "stream": True}, timeout=T(180)) as r:
+        r.raise_for_status()
+        async for line in r.content:
+            if not line.strip():
+                continue
+            d = json.loads(line)
+            m = d.get("message") or {}
+            if m.get("tool_calls"):
+                calls += m["tool_calls"]
+                ss.ok = False                       # a tool round after all: nothing more gets spoken from it
+            if m.get("content"):
+                content.append(m["content"])
+                if not calls:
+                    await ss.feed(m["content"])
+            if d.get("done"):
+                done_reason = d.get("done_reason")
+                break
+    if not calls and done_reason != "length":
+        await ss.flush()
+    msg = {"role": "assistant", "content": "".join(content)}
+    if calls:
+        msg["tool_calls"] = calls
+    return {"message": msg, "done_reason": done_reason}
+
+
+async def ask(channel_id: int, user_text: str, extra_system: str = "", on_sentence=None, meta: dict | None = None) -> str:
+    """on_sentence (async, optional): called with each sentence as it streams on a plain-text final round.
+    meta (optional dict): gets "spoken", the text already handed to on_sentence."""
+    meta = {} if meta is None else meta
+    meta["spoken"] = ""
     quick = await guards.shortcut(user_text, channel_id)
     if quick is not None:
         return quick
     loop = asyncio.get_running_loop()
-    tm = {"start": loop.time(), "state": 0.0, "model": 0.0, "tools": 0.0, "rounds": 0, "think": guards.needs_thinking(user_text)}
+    tm = {"start": loop.time(), "state": 0.0, "model": 0.0, "tools": 0.0, "rounds": 0, "think": guards.needs_thinking(user_text),
+          "spoken": [], "first_say": None}
     try:
-        return await _ask(channel_id, user_text, extra_system, tm)
+        return await _ask(channel_id, user_text, extra_system, tm, on_sentence)
     finally:
-        log.info("timing: state %.1fs | model %.1fs (%d rounds, think %s) | tools %.1fs | total %.1fs",
+        meta["spoken"] = " ".join(tm["spoken"])
+        first = f" | first sentence {tm['first_say']:.1f}s" if tm["first_say"] is not None else ""
+        log.info("timing: state %.1fs | model %.1fs (%d rounds, think %s) | tools %.1fs | total %.1fs%s",
                  tm["state"], tm["model"], tm["rounds"], "on" if tm["think"] else "off", tm["tools"],
-                 loop.time() - tm["start"])
+                 loop.time() - tm["start"], first)
 
 
-async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict) -> str:
+async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict, on_sentence=None) -> str:
     loop = asyncio.get_running_loop()
     hist = memory_store.history[channel_id]
     t0 = loop.time()
@@ -76,9 +163,13 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict) -> 
         payload = {"model": MODEL, "messages": msgs, "tools": tools, "stream": False, "think": think,
                    "options": model_options(think)}
         t0 = loop.time()
-        async with net.session.post(f"{OLLAMA}/api/chat", json=payload, timeout=T(180)) as r:
-            r.raise_for_status()
-            data = await r.json()
+        ss = _stream_plan(on_sentence, think, nudged, msgs, called, user_text, channel_id, tm, loop)
+        if ss:
+            data = await _chat_streamed(payload, ss)
+        else:
+            async with net.session.post(f"{OLLAMA}/api/chat", json=payload, timeout=T(180)) as r:
+                r.raise_for_status()
+                data = await r.json()
         tm["model"] += loop.time() - t0
         tm["rounds"] += 1
         msg = data.get("message", {})
@@ -153,3 +244,31 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict) -> 
             msgs.append({"role": "tool", "tool_name": fn.get("name"),
                          "content": json.dumps(result, default=str)[:6000]})
     return "I went in circles calling tools. Try rephrasing that."
+
+
+def _stream_plan(on_sentence, think, nudged, msgs, called, user_text, channel_id, tm, loop):
+    """A SentenceStream for this round, or None when the full reply has to be seen first: thinking rounds,
+    and turns the post-reply guards would redo for reasons known up front (search/status/doubt nudges,
+    actions the guard would force)."""
+    if not on_sentence or think:
+        return None
+    used_tool = any(m.get("role") == "tool" for m in msgs)
+    used_names = {m.get("tool_name") for m in msgs if m.get("role") == "tool"}
+    web_used = used_names & {"web_search", "fetch_page", "get_headlines", "get_weather", "get_calendar"}
+    if not nudged and not web_used and guards.SEARCH_RX.search(user_text):
+        return None
+    if not nudged and not used_tool and (guards.STATUS_RX.search(user_text) or guards.DOUBT_RX.search(user_text)):
+        return None
+    if any(a not in called for a in guards.wanted_actions(guards.resolve_refs(user_text, channel_id))):
+        return None
+    checks = [guards.ANNOUNCE_RX]
+    if not nudged and not web_used:
+        checks.append(guards.CLAIM_RX)
+    if not nudged and not used_tool:
+        checks.append(guards.PROMISE_RX)
+
+    async def emit(sentence):
+        if tm["first_say"] is None:
+            tm["first_say"] = loop.time() - tm["start"]
+        await on_sentence(sentence)
+    return SentenceStream(emit, checks, tm["spoken"])

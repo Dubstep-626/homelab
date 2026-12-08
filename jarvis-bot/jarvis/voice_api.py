@@ -1,6 +1,7 @@
 """HTTP API for jarvis-voice and lab-report (/brain, /ask, /activity) and the open-mic check."""
 from aiohttp import web
 import asyncio
+import json
 import os
 import re
 
@@ -41,30 +42,62 @@ async def api_brain(_req):
 
 
 async def api_ask(req):
+    """POST {"text", "open_mic"?, "noisy"?, "stream"?}. Without stream: one JSON object. With stream: NDJSON,
+    {"say": sentence} lines as the reply streams, then the final object, whose "rest" is what still needs
+    speaking (all of the reply when nothing streamed, the tail when the spoken part is its start)."""
     data = await req.json()
+    if not data.get("stream"):
+        return web.json_response(await _voice_turn(data, None))
+    resp = web.StreamResponse(headers={"Content-Type": "application/x-ndjson"})
+    await resp.prepare(req)
+
+    async def say(sentence):
+        await resp.write((json.dumps({"say": sentence}) + "\n").encode())
+    final = await _voice_turn(data, say)
+    try:
+        await resp.write((json.dumps(final) + "\n").encode())
+        await resp.write_eof()
+    except ConnectionError:
+        log.warning("voice client went away before the final line")
+    return resp
+
+
+def _rest(reply: str, spoken: str) -> str:
+    if not spoken:
+        return reply
+    r, s = " ".join(reply.split()), " ".join(spoken.split())
+    if r.startswith(s):
+        return r[len(s):].strip()
+    log.info("stream: final reply differs from what was spoken; speaking it in full")
+    return reply
+
+
+async def _voice_turn(data: dict, on_sentence) -> dict:
     text = str(data.get("text", "")).strip()
     if not text:
-        return web.json_response({"reply": ""})
+        return {"reply": "", "rest": ""}
     watchers.last_activity["t"] = asyncio.get_running_loop().time()
     open_mic = bool(data.get("open_mic"))
     if await lab_actions.gaming_mode():
         # open mic while gaming: stay quiet rather than answering game chatter
-        return web.json_response({"reply": "", "ignored": True} if open_mic else {"reply": GAMING_MSG})
+        return {"reply": "", "ignored": True} if open_mic else {"reply": GAMING_MSG, "rest": GAMING_MSG}
     # clear action requests ("turn off the T430") post their approval box instantly, before any model call
     quick = await guards.shortcut(text, CHANNEL_ID)
     if quick is not None:
         last_voice.update(t=asyncio.get_running_loop().time(), reply=quick)
-        return web.json_response({"reply": quick})
+        return {"reply": quick, "rest": quick}
     if open_mic:
         if not await lab_actions.ollama_up():
-            return web.json_response({"reply": "", "ignored": True})   # never wake vult for unprompted speech
+            return {"reply": "", "ignored": True}   # never wake vult for unprompted speech
         if not await addressed_to_jarvis(text, noisy=bool(data.get("noisy"))):
-            return web.json_response({"reply": "", "ignored": True})
+            return {"reply": "", "ignored": True}
+    meta = {}
     async with voice_lock:
         if not await lab_actions.ollama_up() and not await lab_actions.wake_and_wait():
-            return web.json_response({"reply": "The X570 did not come up, so I can't think right now."})
+            msg = "The X570 did not come up, so I can't think right now."
+            return {"reply": msg, "rest": msg}
         try:
-            reply = await agent.ask(CHANNEL_ID, text, extra_system=VOICE_NOTE)
+            reply = await agent.ask(CHANNEL_ID, text, extra_system=VOICE_NOTE, on_sentence=on_sentence, meta=meta)
         except Exception as e:
             log.exception("voice ask failed")
             reply = f"Something broke on my end: {type(e).__name__}."
@@ -75,7 +108,7 @@ async def api_ask(req):
             await ch.send(f"🎙️ **You:** {text}\n**Jarvis:** {reply}"[:1990])
         except Exception:
             log.warning("could not echo voice exchange to channel")
-    return web.json_response({"reply": reply})
+    return {"reply": reply, "rest": _rest(reply, meta.get("spoken", "")), "streamed": bool(meta.get("spoken"))}
 
 
 async def api_activity(_req):

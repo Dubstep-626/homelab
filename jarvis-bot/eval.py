@@ -4,6 +4,7 @@ Run on the M920q (vult must be up):
     docker exec jarvis-bot python -u eval.py                 # production path (default)
     docker exec jarvis-bot python -u eval.py --mode all      # production + raw think off + raw think on
     docker exec jarvis-bot python -u eval.py --only report   # cases whose id contains 'report'
+    docker exec jarvis-bot python -u eval.py --stream        # production path with voice sentence streaming on
 
 Each case sends ONE user message with a fixed, fake STATE block (built by the bot's own format_state) and
 runs the tool loop for up to 4 rounds against fake tool results; request_action goes through the bot's real
@@ -53,6 +54,7 @@ bot = _Jarvis()   # the eval below was written against the old single-file bot.p
 
 
 NOW = None  # set in main() so dates in fake STATE are relative to today
+STREAM = False  # --stream: run the production path with on_sentence, and check what streamed matches the reply
 
 
 def fake_parts(x570="Up", gaming=False, t430="Off", lab="Last: Down ok at Fri Dec 04 17:40:41",
@@ -272,11 +274,24 @@ async def run_case_bot(session, case):
     seed_history(case)
     bot.session = session
     t0 = time.time()
-    txt = await bot.ask(0, case["text"])
+    said, meta = [], {}
+    first = []
+
+    async def on_sentence(sentence):
+        if not first:
+            first.append(round(time.time() - t0, 2))
+        said.append(sentence)
+    if STREAM:
+        txt = await bot.ask(0, case["text"], on_sentence=on_sentence, meta=meta)
+    else:
+        txt = await bot.ask(0, case["text"])
     secs = time.time() - t0
     failed = [label for label, fn in case["checks"] if not fn(names, posted, txt)]
+    if said and not " ".join(txt.split()).startswith(" ".join(" ".join(said).split())):
+        failed.append(f"stream: spoke {' '.join(said)[:80]!r} but the reply was different")
     return {"id": case["id"], "think": "bot", "ok": not failed, "failed": failed, "secs": round(secs, 1),
-            "calls": names, "attempted": attempted, "posted": posted, "text": txt[:300]}
+            "calls": names, "attempted": attempted, "posted": posted, "text": txt[:300],
+            "streamed": len(said), "first_say": first[0] if first else None}
 
 
 async def run_case(session, case, think):
@@ -333,7 +348,10 @@ async def main():
     ap.add_argument("--mode", choices=["bot", "off", "on", "all"], default="bot",
                     help="bot = the real production path (default); off/on = raw model with thinking forced")
     ap.add_argument("--only", default="")
+    ap.add_argument("--stream", action="store_true", help="production path with voice sentence streaming")
     args = ap.parse_args()
+    global STREAM
+    STREAM = args.stream
     modes = {"bot": ["bot"], "off": [False], "on": [True], "all": ["bot", False, True]}[args.mode]
     logging.getLogger("jarvis").setLevel(logging.WARNING)
     global NOW
@@ -352,6 +370,7 @@ async def main():
                 results.append(r)
                 mark = "PASS" if r["ok"] else "FAIL"
                 extra = f"  [posted: {', '.join(r['posted'])}]" if r["posted"] else ""
+                extra += f"  [streamed {r['streamed']}, first at {r['first_say']}s]" if r.get("streamed") else ""
                 extra += f"  [skipped by precheck: {', '.join(a for a in r['attempted'] if a not in r['posted'])}]" \
                     if len(r["attempted"]) > len(r["posted"]) else ""
                 print(f"{mark} {r['id']:<24} {r['secs']:>5}s  {' > '.join(r['calls']) or '-'}{extra}", flush=True)
@@ -365,6 +384,10 @@ async def main():
         ok = sum(r["ok"] for r in rs)
         avg = sum(r["secs"] for r in rs) / max(len(rs), 1)
         print(f"{label(think):<16}: {ok}/{len(rs)} passed, avg {avg:.1f}s per case")
+        st = [r for r in rs if r.get("streamed")]
+        if st:
+            print(f"{'':<16}  streamed {len(st)}/{len(rs)}, first sentence avg "
+                  f"{sum(r['first_say'] for r in st) / len(st):.2f}s vs full reply avg {sum(r['secs'] for r in st) / len(st):.2f}s")
     out = f"/data/eval-{datetime.datetime.now():%Y%m%d-%H%M}.json"
     try:
         with open(out, "w") as f:
