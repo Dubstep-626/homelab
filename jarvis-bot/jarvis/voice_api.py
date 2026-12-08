@@ -1,6 +1,7 @@
 """HTTP API for jarvis-voice and lab-report (/brain, /ask, /activity) and the open-mic check."""
 from aiohttp import web
 import asyncio
+import contextlib
 import json
 import os
 import re
@@ -86,18 +87,29 @@ async def _voice_turn(data: dict, on_sentence) -> dict:
     if quick is not None:
         last_voice.update(t=asyncio.get_running_loop().time(), reply=quick)
         return {"reply": quick, "rest": quick}
-    if open_mic:
-        if not await lab_actions.ollama_up():
-            return {"reply": "", "ignored": True}   # never wake vult for unprompted speech
-        if not await addressed_to_jarvis(text, noisy=bool(data.get("noisy"))):
-            return {"reply": "", "ignored": True}
+    if open_mic and not await lab_actions.ollama_up():
+        return {"reply": "", "ignored": True}   # never wake vult for unprompted speech
     meta = {}
     async with voice_lock:
         if not await lab_actions.ollama_up() and not await lab_actions.wake_and_wait():
             msg = "The X570 did not come up, so I can't think right now."
             return {"reply": msg, "rest": msg}
+        # Open mic: the "for Jarvis?" check runs alongside the turn instead of before it. The model starts
+        # reading the prompt at once; tool calls, speech, approval boxes and history writes wait for the
+        # check (agent.pass_gate), and a "no" cancels the turn before anything visible happens.
+        gate = asyncio.ensure_future(addressed_to_jarvis(text, noisy=bool(data.get("noisy")))) if open_mic else None
+        task = asyncio.create_task(agent.ask(CHANNEL_ID, text, extra_system=VOICE_NOTE, on_sentence=on_sentence,
+                                             meta=meta, gate=gate))
         try:
-            reply = await agent.ask(CHANNEL_ID, text, extra_system=VOICE_NOTE, on_sentence=on_sentence, meta=meta)
+            if gate is not None and not await gate:
+                task.cancel()
+                with contextlib.suppress(BaseException):
+                    await task
+                log.info("open mic: not for Jarvis; turn cancelled")
+                return {"reply": "", "ignored": True}
+            reply = await task
+        except agent.NotAddressed:
+            return {"reply": "", "ignored": True}
         except Exception as e:
             log.exception("voice ask failed")
             reply = f"Something broke on my end: {type(e).__name__}."

@@ -32,6 +32,7 @@ services:
       - ICLOUD_DEFAULT_CALENDAR=${ICLOUD_DEFAULT_CALENDAR:-}
       - FILES_TOKEN=${FILES_TOKEN}
       - TZ=America/Chicago
+      - VOICE_FOLLOWUP_S=0
       - N8N_HOOK_TOKEN=${N8N_HOOK_TOKEN}
     volumes:
       - jarvis-bot-data:/data

@@ -43,6 +43,17 @@ _SENT_END = re.compile(r"[.!?]+[\"')\]]?\s+(?=[\"'(\[]?[A-Z0-9])")
 _ABBR = re.compile(r"\b(?:mr|mrs|ms|dr|st|vs|etc|e\.g|i\.e|approx)\.$", re.I)
 
 
+class NotAddressed(Exception):
+    """The open-mic check said the words weren't for Jarvis: drop the turn."""
+
+
+async def pass_gate(tm: dict):
+    """Wait for the open-mic check (if any) before anything visible happens; raise if it said no."""
+    gate = tm.get("gate")
+    if gate is not None and not await gate:
+        raise NotAddressed()
+
+
 def _norm(t: str) -> str:
     return " ".join((t or "").split())
 
@@ -78,6 +89,8 @@ class SentenceStream:
         self.spoken.append(sent)
         try:
             await self.emit(sent)
+        except NotAddressed:
+            raise
         except Exception as e:
             log.warning("stream: emit failed (%s)", e)
 
@@ -127,7 +140,8 @@ async def _chat_streamed(payload: dict, ss: SentenceStream) -> dict:
     return {"message": msg, "done_reason": done_reason, **stats}
 
 
-async def ask(channel_id: int, user_text: str, extra_system: str = "", on_sentence=None, meta: dict | None = None) -> str:
+async def ask(channel_id: int, user_text: str, extra_system: str = "", on_sentence=None, meta: dict | None = None,
+              gate=None) -> str:
     """on_sentence (async, optional): called with each sentence as it streams on a plain-text final round.
     meta (optional dict): gets "spoken", the text already handed to on_sentence."""
     meta = {} if meta is None else meta
@@ -137,7 +151,7 @@ async def ask(channel_id: int, user_text: str, extra_system: str = "", on_senten
         return quick
     loop = asyncio.get_running_loop()
     tm = {"start": loop.time(), "state": 0.0, "model": 0.0, "tools": 0.0, "rounds": 0, "think": guards.needs_thinking(user_text),
-          "spoken": [], "first_say": None}
+          "spoken": [], "first_say": None, "gate": gate}
     try:
         return await _ask(channel_id, user_text, extra_system, tm, on_sentence)
     finally:
@@ -218,6 +232,7 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict, on_
                 msgs += [{"role": "assistant", "content": reply},
                          {"role": "user", "content": "Don't announce it or answer from memory. Call the right tool now and answer from its result."}]
                 continue
+            await pass_gate(tm)
             forced = []
             for act in guards.wanted_actions(guards.resolve_refs(user_text, channel_id)):
                 if act in called:
@@ -241,6 +256,7 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict, on_
             memory_store._hist_save()
             return reply
         msgs.append(msg)
+        await pass_gate(tm)
         for c in calls:
             fn = c.get("function", {})
             args = fn.get("arguments") or {}
@@ -282,6 +298,7 @@ def _stream_plan(on_sentence, think, nudged, msgs, called, user_text, channel_id
         checks.append(guards.PROMISE_RX)
 
     async def emit(sentence):
+        await pass_gate(tm)
         if tm["first_say"] is None:
             tm["first_say"] = loop.time() - tm["start"]
         await on_sentence(sentence)
