@@ -87,8 +87,20 @@ class SentenceStream:
             await self._add(rest, final=True)
 
 
+_STATS = ("prompt_eval_count", "prompt_eval_duration", "eval_count", "eval_duration", "load_duration")
+
+
+def _log_stats(data: dict, streamed: bool):
+    """Ollama's own numbers: how much of the round was reading the prompt vs writing the reply."""
+    ns = lambda k: (data.get(k) or 0) / 1e9
+    gen_n, gen_s = data.get("eval_count") or 0, ns("eval_duration")
+    log.info("ollama: prompt %s tok in %.2fs | gen %s tok in %.2fs (%.0f tok/s) | load %.2fs | %s",
+             data.get("prompt_eval_count"), ns("prompt_eval_duration"), gen_n, gen_s,
+             gen_n / gen_s if gen_s else 0, ns("load_duration"), "streamed" if streamed else "plain")
+
+
 async def _chat_streamed(payload: dict, ss: SentenceStream) -> dict:
-    content, calls, done_reason = [], [], None
+    content, calls, done_reason, stats = [], [], None, {}
     async with net.session.post(f"{OLLAMA}/api/chat", json={**payload, "stream": True}, timeout=T(180)) as r:
         r.raise_for_status()
         async for line in r.content:
@@ -105,13 +117,14 @@ async def _chat_streamed(payload: dict, ss: SentenceStream) -> dict:
                     await ss.feed(m["content"])
             if d.get("done"):
                 done_reason = d.get("done_reason")
+                stats = {k: d.get(k) for k in _STATS}
                 break
     if not calls and done_reason != "length":
         await ss.flush()
     msg = {"role": "assistant", "content": "".join(content)}
     if calls:
         msg["tool_calls"] = calls
-    return {"message": msg, "done_reason": done_reason}
+    return {"message": msg, "done_reason": done_reason, **stats}
 
 
 async def ask(channel_id: int, user_text: str, extra_system: str = "", on_sentence=None, meta: dict | None = None) -> str:
@@ -172,6 +185,7 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict, on_
                 data = await r.json()
         tm["model"] += loop.time() - t0
         tm["rounds"] += 1
+        _log_stats(data, bool(ss))
         msg = data.get("message", {})
         calls = msg.get("tool_calls") or []
         if not calls and data.get("done_reason") == "length":
