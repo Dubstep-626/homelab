@@ -95,7 +95,7 @@
                 format: float
                 suffix: "%"
           - type: customapi
-            url: http://prometheus:9090/api/v1/query?query=max(node_hwmon_temp_celsius%7Bjob%3D%22node-exporter-m920q%22%7D)%20%2A%209%20%2F%205%20%2B%2032
+            url: http://prometheus:9090/api/v1/query?query=max(avg_over_time(node_hwmon_temp_celsius%7Bjob%3D%22node-exporter-m920q%22%7D%5B10m%5D))%20%2A%209%20%2F%205%20%2B%2032
             refreshInterval: 30000
             mappings:
               - field:
@@ -103,7 +103,7 @@
                     result:
                       0:
                         value: 1
-                label: Temp
+                label: Temp (10m avg)
                 format: float
                 suffix: "°F"
           - type: customapi
