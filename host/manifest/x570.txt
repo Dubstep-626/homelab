@@ -4,7 +4,6 @@
 # vult: /usr/local/sbin is a symlink to /usr/local/bin (same files).
 host/install.sh                                              /usr/local/sbin/homelab-install                   0755
 host/lab-agent.sh                                            /usr/local/sbin/lab-agent.sh                      0755
-host/lab-agent-boot.service                                  /etc/systemd/system/lab-agent-boot.service        0644
 host/x570/x570-boot-windows                                  /usr/local/sbin/x570-boot-windows                 0755
 host/x570/files/usr/local/sbin/x570-backup                   /usr/local/sbin/x570-backup                       0755
 host/x570/files/usr/local/sbin/ollama-warm                   /usr/local/sbin/ollama-warm                       0755
