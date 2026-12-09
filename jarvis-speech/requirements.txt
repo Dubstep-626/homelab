@@ -4,3 +4,7 @@ aiohttp
 # speaker verification (ECAPA-TDNN). torch/torchaudio come from the CPU wheel index in the Dockerfile.
 speechbrain==1.0.3
 huggingface_hub==0.25.2   # speechbrain 1.0.x still passes use_auth_token, which newer hub releases dropped
+# Smart Turn v3.2 (ENABLE_TURN=1): onnxruntime is already pulled in by piper; transformers only for
+# WhisperFeatureExtractor. 4.46.x still accepts huggingface_hub 0.25 (pinned above for speechbrain).
+onnxruntime
+transformers==4.46.3

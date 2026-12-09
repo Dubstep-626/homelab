@@ -48,6 +48,7 @@ services:
       - WHISPER_MODEL=small.en              # CPU fallback; vult's GPU Whisper (host/x570/stt-run.sh) is tried first
       - PIPER_VOICE=en_GB-alan-medium
       - ENABLE_SPEAKER=1                    # voice profile + verification ("Jarvis, learn my voice")
+      - ENABLE_TURN=1                       # Smart Turn v3.2 end-of-turn model (/turn) for jarvis-voice
       - TZ=America/Chicago
     volumes:
       - jarvis-models:/models
@@ -84,6 +85,8 @@ services:
       - KOKORO_VOICE=bm_lewis
       - KOKORO_SPEED=1.0
       - SILENCE_MS=300
+      - SMART_TURN=true                     # after each 300 ms pause ask /turn: finished? else wait up to TURN_HOLD_MS
+      - TURN_HOLD_MS=1500
       - MIN_RMS=150                         # was 350: dropped his voice from across the room
       - TZ=America/Chicago
     networks:

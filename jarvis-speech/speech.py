@@ -7,6 +7,8 @@ GET  /speaker                      -> {"enrolled", "samples"}             (ENABL
 POST /speaker/enroll   body = WAV  -> {"samples"}      adds one sample of Mitch's voice
 POST /speaker/verify   body = WAV  -> {"score", "enrolled", "samples"}   cosine similarity to his profile
 POST /speaker/reset                -> {"samples": 0}
+POST /turn             body = WAV  -> {"prob", "complete", "ms"}          (ENABLE_TURN=1) Smart Turn v3.2:
+                                      has the speaker finished their turn? (prosody, not words)
 GET  /health                       -> {"ready": bool}
 
 The same code runs two ways:
@@ -42,10 +44,15 @@ SPEAKER_DIR = MODELS / "speaker"
 MAX_SAMPLES = int(os.getenv("SPEAKER_MAX_SAMPLES", "80"))
 TOPK = int(os.getenv("SPEAKER_TOPK", "3"))
 PIPER_VOICE = os.getenv("PIPER_VOICE", "en_GB-alan-medium")
+# Smart Turn (pipecat-ai/smart-turn-v3): Whisper-tiny encoder + classifier, int8 ONNX, ~8 MB, CPU.
+ENABLE_TURN = os.getenv("ENABLE_TURN", "0") == "1"
+TURN_MODEL = os.getenv("TURN_MODEL", "smart-turn-v3.2-cpu.onnx")
+TURN_THRESHOLD = float(os.getenv("TURN_THRESHOLD", "0.5"))
+TURN_THREADS = int(os.getenv("TURN_THREADS", "2"))
 # Bias recognition toward lab vocabulary.
 HINT = os.getenv("WHISPER_HINT", "Jarvis, Proxmox, T430, X570, deus-vult, NetBox, NAS, DXP2800, M920q, iDRAC, AdGuard, n8n, Ollama.")
 
-state = {"whisper": None, "voice": None, "spk": None, "samples": None}
+state = {"whisper": None, "voice": None, "spk": None, "samples": None, "turn": None, "turn_fe": None}
 
 
 def piper_url(voice: str, ext: str) -> str:
@@ -73,6 +80,48 @@ async def fetch_voice() -> pathlib.Path:
                         f.write(chunk)
                 tmp.rename(dest)
     return onnx
+
+
+async def fetch_turn_model() -> pathlib.Path:
+    d = MODELS / "smart-turn"
+    d.mkdir(parents=True, exist_ok=True)
+    dest = d / TURN_MODEL
+    if dest.exists() and dest.stat().st_size > 0:
+        return dest
+    url = f"https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/main/{TURN_MODEL}"
+    log.info("downloading smart turn model %s", TURN_MODEL)
+    async with aiohttp.ClientSession() as s:
+        async with s.get(url, timeout=aiohttp.ClientTimeout(total=300)) as r:
+            r.raise_for_status()
+            tmp = dest.with_suffix(".part")
+            with open(tmp, "wb") as f:
+                async for chunk in r.content.iter_chunked(1 << 16):
+                    f.write(chunk)
+            tmp.rename(dest)
+    return dest
+
+
+def load_turn(path: pathlib.Path):
+    import onnxruntime as ort                              # only the M920q image has these
+    from transformers import WhisperFeatureExtractor
+    so = ort.SessionOptions()
+    so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    so.inter_op_num_threads = 1
+    so.intra_op_num_threads = TURN_THREADS
+    so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    return ort.InferenceSession(str(path), sess_options=so), WhisperFeatureExtractor(chunk_length=8)
+
+
+def predict_turn(path: str) -> float:
+    """Probability the turn is complete. Same preprocessing as pipecat's inference.py: last 8 s of 16 kHz
+    audio, zero-padded at the START, Whisper log-mel with do_normalize."""
+    a = load_wav_16k(path)
+    n = 8 * 16000
+    a = a[-n:] if len(a) > n else np.pad(a, (n - len(a), 0))
+    feats = state["turn_fe"](a, sampling_rate=16000, return_tensors="np", padding="max_length",
+                             max_length=n, truncation=True, do_normalize=True).input_features
+    out = state["turn"].run(None, {"input_features": feats.astype(np.float32)})
+    return float(out[0].reshape(-1)[0])
 
 
 def load_whisper() -> WhisperModel:
@@ -178,7 +227,8 @@ def synthesize(text: str) -> bytes:
 async def health(_req):
     ready = bool(state["whisper"]) and (state["voice"] is not None or not ENABLE_PIPER)
     return web.json_response({"ready": ready, "model": WHISPER_MODEL, "device": WHISPER_DEVICE,
-                              "speaker": ENABLE_SPEAKER and state["spk"] is not None})
+                              "speaker": ENABLE_SPEAKER and state["spk"] is not None,
+                              "turn": ENABLE_TURN and state["turn"] is not None})
 
 
 async def _body_to_file(req) -> str:
@@ -257,6 +307,22 @@ async def stt(req):
     return web.json_response(res)
 
 
+async def turn(req):
+    if state["turn"] is None:
+        return web.json_response({"error": "smart turn disabled" if not ENABLE_TURN else "smart turn still loading"},
+                                 status=503)
+    path = await _body_to_file(req)
+    loop = asyncio.get_running_loop()
+    t0 = loop.time()
+    try:
+        prob = await loop.run_in_executor(None, predict_turn, path)
+    finally:
+        os.unlink(path)
+    ms = round((loop.time() - t0) * 1000)
+    log.info("turn: p(complete) %.2f in %d ms", prob, ms)
+    return web.json_response({"prob": round(prob, 3), "complete": prob >= TURN_THRESHOLD, "ms": ms})
+
+
 async def tts(req):
     if not state["voice"]:
         return web.json_response({"error": "piper disabled" if not ENABLE_PIPER else "piper voice still loading"}, status=503)
@@ -282,6 +348,13 @@ async def on_startup(_app):
             log.info("whisper ready: %s on %s (%s, beam %d)", WHISPER_MODEL, WHISPER_DEVICE, WHISPER_COMPUTE, BEAM)
         except Exception:
             log.exception("model load failed")
+        if ENABLE_TURN:
+            try:
+                path = await fetch_turn_model()
+                state["turn"], state["turn_fe"] = await loop.run_in_executor(None, load_turn, path)
+                log.info("smart turn ready: %s (threshold %.2f)", path.name, TURN_THRESHOLD)
+            except Exception:
+                log.exception("smart turn load failed (/turn off; jarvis-voice falls back to silence only)")
         if ENABLE_SPEAKER:
             try:
                 state["samples"] = load_samples()
@@ -300,6 +373,7 @@ app.router.add_get("/speaker", speaker_status)
 app.router.add_post("/speaker/enroll", speaker_enroll)
 app.router.add_post("/speaker/verify", speaker_verify)
 app.router.add_post("/speaker/reset", speaker_reset)
+app.router.add_post("/turn", turn)
 app.on_startup.append(on_startup)
 
 if __name__ == "__main__":

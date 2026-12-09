@@ -58,6 +58,11 @@ const TRIM_BELOW = parseFloat(process.env.TRIM_BELOW || '0.22');
 const ENROLL_SAMPLES = parseInt(process.env.ENROLL_SAMPLES || '12', 10);   // 3 s chunks -> ~36 s of talking
 const ENROLL_WINDOW_MS = parseInt(process.env.ENROLL_WINDOW_MS || '120000', 10);
 const SILENCE_MS = parseInt(process.env.SILENCE_MS || '1200', 10);
+// Smart Turn: each SILENCE_MS pause ends a segment; jarvis-speech /turn judges from the audio (pitch, pace,
+// trailing-off) whether Mitch finished. Finished -> answer now. Not finished -> hold up to TURN_HOLD_MS for him
+// to keep going; new speech joins the same turn and is judged again as a whole. /turn down -> answer now.
+const SMART_TURN = (process.env.SMART_TURN || 'false') === 'true';
+const TURN_HOLD_MS = parseInt(process.env.TURN_HOLD_MS || '1500', 10);
 const TTS_ENGINE = (process.env.TTS_ENGINE || 'kokoro').toLowerCase();
 const KOKORO_URLS = (process.env.KOKORO_URLS || process.env.KOKORO_URL || 'http://kokoro:8880').split(',').map((u) => u.trim()).filter(Boolean);
 const KOKORO_VOICE = process.env.KOKORO_VOICE || 'bm_george';
@@ -502,19 +507,63 @@ async function handleUtterance(pcm) {
   }
 }
 
+// ---------- Smart Turn: is he done talking? ----------
+let turnBuf = [];          // PCM segments of the turn in progress (48 kHz stereo s16le)
+let turnTimer = null;      // hold timer after an "incomplete" verdict
+let turnSeq = 0;           // bumps when new speech starts, so a stale /turn answer is ignored
+const TURN_MAX_BYTES = 48000 * 2 * 2 * 8;   // the model looks at the last 8 s
+const TURN_PAD = Buffer.alloc(48000 * 2 * 2 * 0.2);   // 200 ms of trailing silence, as after a real VAD stop
+
+async function turnCheck(pcm) {
+  const tail = pcm.length > TURN_MAX_BYTES ? pcm.subarray(pcm.length - TURN_MAX_BYTES) : pcm;
+  try {
+    const r = await fetch(`${SPEECH}/turn`, {
+      method: 'POST', headers: { 'content-type': 'audio/wav' },
+      body: pcmToWav(Buffer.concat([tail, TURN_PAD])), signal: AbortSignal.timeout(2000),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return await r.json();
+  } catch (e) {
+    log(`turn check failed (${e.message}); answering now`);
+    return null;
+  }
+}
+
+function finishTurn(why) {
+  clearTimeout(turnTimer); turnTimer = null;
+  const pcm = Buffer.concat(turnBuf); turnBuf = [];
+  if (!pcm.length) return;
+  log(`turn end (${why}): ${(pcm.length / 192000).toFixed(1)} s`);
+  handleUtterance(pcm);
+}
+
+async function segmentEnded(pcm) {
+  if (!SMART_TURN || enrolling || busy) { handleUtterance(pcm); return; }
+  clearTimeout(turnTimer); turnTimer = null;
+  turnBuf.push(pcm);
+  const seq = turnSeq;
+  const t = Date.now();
+  const res = await turnCheck(Buffer.concat(turnBuf));
+  if (seq !== turnSeq) return;                // he started talking again while we checked: that segment decides
+  if (!res || res.complete) { finishTurn(res ? `complete p=${res.prob} in ${Date.now() - t} ms` : 'no turn check'); return; }
+  log(`turn: not finished (p=${res.prob}, ${Date.now() - t} ms); holding ${TURN_HOLD_MS} ms`);
+  turnTimer = setTimeout(() => finishTurn('hold expired'), TURN_HOLD_MS);
+}
+
 function listen(connection) {
   const receiver = connection.receiver;
   receiver.speaking.on('start', (userId) => {
     log(`speaking start: ${userId}${userId === OWNER ? ' (owner)' : ''} busy=${busy} sub=${receiver.subscriptions.has(userId)}`);
     if (userId !== OWNER || busy || receiver.subscriptions.has(userId)) return;
     if (Date.now() - lastSpokeEnd < COOLDOWN_MS) return;   // his mic picking up Jarvis through the speakers
+    if (turnTimer || turnBuf.length) { clearTimeout(turnTimer); turnTimer = null; turnSeq++; }   // still his turn
     const opus = receiver.subscribe(userId, { end: { behavior: EndBehaviorType.AfterSilence, duration: SILENCE_MS } });
     const decoder = new prism.opus.Decoder({ rate: 48000, channels: 2, frameSize: 960 });
     const chunks = [];
     opus.on('error', (e) => log('receive error:', e.message));
     decoder.on('error', (e) => log('decode error:', e.message));
     decoder.on('data', (c) => chunks.push(c));
-    decoder.on('end', () => { const pcm = Buffer.concat(chunks); log(`utterance: ${(pcm.length / 192000).toFixed(1)} s, rms ${rms(pcm).toFixed(0)}`); handleUtterance(pcm); });
+    decoder.on('end', () => { const pcm = Buffer.concat(chunks); log(`utterance: ${(pcm.length / 192000).toFixed(1)} s, rms ${rms(pcm).toFixed(0)}`); segmentEnded(pcm); });
     opus.pipe(decoder);
   });
 }
