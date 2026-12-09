@@ -1,0 +1,17 @@
+# repo path (from the repo root)            installed as                                         mode
+# Every host-level file on this host. Change the repo copy, commit on the M920q, then: sudo host/install.sh apply
+# First draft Dec 2026 from the docs: a MISSING line on the first check may mean the path guess is wrong.
+# vult: /usr/local/sbin is a symlink to /usr/local/bin (same files).
+host/install.sh                                              /usr/local/sbin/homelab-install                   0755
+host/lab-agent.sh                                            /usr/local/sbin/lab-agent.sh                      0755
+host/lab-agent-boot.service                                  /etc/systemd/system/lab-agent-boot.service        0644
+host/x570/x570-boot-windows                                  /usr/local/sbin/x570-boot-windows                 0755
+host/x570/files/usr/local/sbin/x570-backup                   /usr/local/sbin/x570-backup                       0755
+host/x570/files/usr/local/sbin/ollama-warm                   /usr/local/sbin/ollama-warm                       0755
+host/x570/files/usr/local/sbin/liquidctl-textfile            /usr/local/sbin/liquidctl-textfile                0755
+host/x570/files/etc/systemd/system/x570-backup.service       /etc/systemd/system/x570-backup.service           0644
+host/x570/files/etc/systemd/system/x570-backup.timer         /etc/systemd/system/x570-backup.timer             0644
+host/x570/files/etc/systemd/system/ollama-warm.service       /etc/systemd/system/ollama-warm.service           0644
+host/x570/files/etc/systemd/system/liquidctl-textfile.service /etc/systemd/system/liquidctl-textfile.service   0644
+host/x570/files/etc/systemd/system/liquidctl-textfile.timer  /etc/systemd/system/liquidctl-textfile.timer      0644
+host/x570/files/etc/systemd/system/ollama.service.d/zz-gpu.conf /etc/systemd/system/ollama.service.d/zz-gpu.conf 0644

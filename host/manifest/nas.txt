@@ -1,0 +1,11 @@
+# repo path (from the repo root)            installed as                                         mode
+# Every host-level file on this host. Change the repo copy, commit on the M920q, then: sudo host/install.sh apply
+# First draft Dec 2026 from the docs: a MISSING line on the first check may mean the path guess is wrong.
+host/install.sh                         /usr/local/sbin/homelab-install                      0755
+host/lab-agent.sh                       /usr/local/sbin/lab-agent.sh                         0755
+host/nas/lab-agent-shell                /usr/local/sbin/lab-agent-shell                      0755
+host/homelab-backup.sh                  /usr/local/sbin/homelab-backup.sh                    0755
+host/homelab-backup.service             /etc/systemd/system/homelab-backup.service           0644
+host/homelab-backup.timer               /etc/systemd/system/homelab-backup.timer             0644
+host/homelab-ups-watch.sh               /usr/local/sbin/homelab-ups-watch.sh                 0755
+host/homelab-ups-watch.service          /etc/systemd/system/homelab-ups-watch.service        0644

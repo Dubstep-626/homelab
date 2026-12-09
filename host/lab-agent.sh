@@ -16,7 +16,8 @@
 #   backups         result/age of the systemd backup units in BACKUP_UNITS
 #   health          read-only version of the post-update verify, for the weekly report: containers
 #                   that should run (running now or set to restart) are up and healthy, no crash
-#                   loops, no failed systemd units, VERIFY_CMDS pass. Starts nothing.
+#                   loops, no failed systemd units, VERIFY_CMDS pass, host files match the repo
+#                   (homelab-install check, from host/install.sh). Starts nothing.
 #   apply           apply OS + container updates, then verify the host; never reboots; pinned packages held.
 #                   Verify: every container running before is running again (and healthy), none
 #                   crash-looping, no new failed systemd units, VERIFY_CMDS pass. Containers the
@@ -306,6 +307,23 @@ health() {
                      | awk '$2=="always" || $2=="unless-stopped" {sub("/","",$1); print $1}'; } | sort -u)
   BEFORE_FAILED=""                                      # every failed unit counts
   HEAL=no VERIFY_WAIT=0 verify
+  local rc=$?
+  drift_check || rc=1
+  return $rc
+}
+
+# host files (scripts, units, /etc configs) vs the repo, via host/install.sh's installed copy. Weekly
+# health only: drift is not an update failure, so the post-update verify doesn't run it.
+drift_check() {
+  [ -x /usr/local/sbin/homelab-install ] || return 0
+  local d rc files
+  d=$(timeout 90 /usr/local/sbin/homelab-install check 2>&1); rc=$?
+  case $rc in
+    0) out verify_ok "host files match the repo" ;;
+    1) files=$(grep -E '^(DRIFT|MISSING)' <<<"$d" | awk '{print $2}' | xargs -rn1 basename | paste -sd, -)
+       out verify_fail "host files differ from the repo: $files (sudo homelab-install diff)"; return 1 ;;
+    *) out verify_fail "drift check error: $(tail -n1 <<<"$d")"; return 1 ;;
+  esac
 }
 
 # ---- discord ---------------------------------------------------------------

@@ -1,0 +1,19 @@
+# repo path (from the repo root)            installed as                                         mode
+# Every host-level file on this host. Change the repo copy, commit on the M920q, then: sudo host/install.sh apply
+# First draft Dec 2026 from the docs: a MISSING line on the first check may mean the path guess is wrong.
+host/install.sh                         /usr/local/sbin/homelab-install                      0755
+host/lab-agent.sh                       /usr/local/sbin/lab-agent.sh                         0755
+host/lab-agent-boot.service             /etc/systemd/system/lab-agent-boot.service           0644
+host/m920q/m920q-backup.sh              /usr/local/sbin/m920q-backup.sh                      0755
+host/m920q/m920q-backup.service         /etc/systemd/system/m920q-backup.service             0644
+host/m920q/m920q-backup.timer           /etc/systemd/system/m920q-backup.timer               0644
+host/m920q/homelab-x570-neigh.sh        /usr/local/sbin/homelab-x570-neigh.sh                0755
+host/m920q/homelab-x570-neigh.service   /etc/systemd/system/homelab-x570-neigh.service       0644
+host/m920q/tailscale-exit-gro.sh        /usr/local/sbin/tailscale-exit-gro.sh                0755
+host/m920q/tailscale-exit-gro.service   /etc/systemd/system/tailscale-exit-gro.service       0644
+host/m920q/99-tailscale.conf            /etc/sysctl.d/99-tailscale.conf                      0644
+host/m920q/99-nonlocal-bind.conf        /etc/sysctl.d/99-nonlocal-bind.conf                  0644
+host/m920q/iot/iot-firewall.sh          /usr/local/sbin/iot-firewall.sh                      0755
+host/m920q/iot/iot-firewall.service     /etc/systemd/system/iot-firewall.service             0644
+host/m920q/iot/interfaces-iot           /etc/network/interfaces.d/iot                        0644
+# homelab-push.{service,timer} and .git/hooks/post-commit are symlinks into the checkout: they can't drift.

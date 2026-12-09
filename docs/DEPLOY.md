@@ -17,9 +17,12 @@ Change things on the laptop, commit, push, then on the host:
 (NAS: `sudo ./deploy.sh` - docker needs root there; git still runs as you, or in the
 `alpine/git` image if UGOS has no git.)
 
+Host-level files (scripts in /usr/local/sbin, systemd units, /etc configs): listed per host in
+`host/manifest/<host>.txt` and installed only with `sudo host/install.sh apply` (or `sudo homelab-install
+apply` on a host without a checkout, which pulls from GitHub main). The weekly report flags any drift.
+
 Never edit tracked files on a host: `deploy.sh` refuses to run while a tracked file has local
-changes, so nothing gets silently overwritten. Host-level files under `host/` (systemd units,
-scripts in /usr/local/sbin, /etc configs) are still installed by hand from the checkout.
+changes, so nothing gets silently overwritten.
 
 Not in git (see `.gitignore`): `.env`, SSH keys (`control-api/ssh`, `lab-report/ssh`), certs,
 logs, data folders (`adguard/`, `tailscale/state/`, `nut-server/flag/`), Homepage's template files.

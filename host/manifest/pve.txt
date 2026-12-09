@@ -1,0 +1,7 @@
+# repo path (from the repo root)            installed as                                         mode
+# Every host-level file on this host. Change the repo copy, commit on the M920q, then: sudo host/install.sh apply
+# First draft Dec 2026 from the docs: a MISSING line on the first check may mean the path guess is wrong.
+host/install.sh                         /usr/local/sbin/homelab-install                      0755
+host/lab-agent.sh                       /usr/local/sbin/lab-agent.sh                         0755
+host/lab-agent-boot.service             /etc/systemd/system/lab-agent-boot.service           0644
+host/pve/scrutiny-collector.yaml        /opt/scrutiny/config/collector.yaml                  0644
