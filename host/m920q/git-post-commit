@@ -1,0 +1,4 @@
+#!/bin/sh
+# .git/hooks/post-commit on the M920q (symlink): push in the background so the commit returns at once.
+# Output: /tmp/homelab-push.log. A failed push is retried by homelab-push.timer.
+nohup "$(git rev-parse --show-toplevel)/host/m920q/homelab-push.sh" >/tmp/homelab-push.log 2>&1 &

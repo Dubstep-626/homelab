@@ -1,7 +1,7 @@
 #!/bin/sh
 # Whisper speech-to-text on vult, pinned to the RTX 4070 Super (shares it with Kokoro; ~2 GB VRAM).
 # jarvis-voice tries this first (STT_URLS) and falls back to the M920q's CPU jarvis-speech when vult is off
-# or in Windows. Builds straight from GitHub, so run lab-sync first after changing jarvis-speech/.
+# or in Windows. Builds straight from GitHub (the M920q pushes on every commit), so commit there first after changing jarvis-speech/.
 set -e
 docker build -t jarvis-stt-gpu -f Dockerfile.gpu "https://github.com/Dubstep-626/homelab.git#main:jarvis-speech"
 docker rm -f jarvis-stt 2>/dev/null || true

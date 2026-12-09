@@ -1,0 +1,17 @@
+#!/bin/bash
+# lab-sync (Imp, ~/.local/bin/lab-sync) - since Dec 2026 the M920q commits AND pushes to GitHub itself
+# (host/m920q/homelab-push.sh), so Imp only pulls. Then shows where the M920q stands.
+set -euo pipefail
+REPO=${LAB_REPO:-$HOME/projects/homelab}
+M920Q=${LAB_M920Q:-havok@192.168.0.91}
+cd "$REPO"
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "Edits on Imp (make them on the M920q and commit there instead):"
+  git status --short --untracked-files=no
+  exit 1
+fi
+git pull -q --ff-only origin main
+echo "Imp:    $(git log --oneline -1)"
+ssh -o ConnectTimeout=5 "$M920Q" 'cd /opt/homelab/homelab-bundle && git fetch -q origin \
+  && echo "M920q:  $(git log --oneline -1)  [$(git status -sb | head -1 | sed "s/^## //")]" \
+  && systemctl is-failed -q homelab-push.service && echo "M920q:  homelab-push.service FAILED (journalctl -u homelab-push)" || true'

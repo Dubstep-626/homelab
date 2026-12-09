@@ -1,0 +1,9 @@
+[Unit]
+Description=Push M920q homelab commits to GitHub
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=havok
+ExecStart=/opt/homelab/homelab-bundle/host/m920q/homelab-push.sh

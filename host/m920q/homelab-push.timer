@@ -1,0 +1,9 @@
+[Unit]
+Description=Retry pushing M920q homelab commits to GitHub
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+
+[Install]
+WantedBy=timers.target
