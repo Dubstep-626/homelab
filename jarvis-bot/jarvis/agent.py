@@ -6,7 +6,7 @@ import os
 import re
 
 from .config import ACTIONS, MODEL, OLLAMA, T, TZ, log
-from . import guards, lab_actions, lab_state, memory_store, net, registry, routing
+from . import guards, lab_actions, lab_state, memory_store, mining, net, registry, routing
 
 
 MAX_TOKENS = int(os.getenv("JARVIS_MAX_TOKENS", "700"))
@@ -151,11 +151,22 @@ async def ask(channel_id: int, user_text: str, extra_system: str = "", on_senten
         return quick
     loop = asyncio.get_running_loop()
     tm = {"start": loop.time(), "state": 0.0, "model": 0.0, "tools": 0.0, "rounds": 0, "think": guards.needs_thinking(user_text),
-          "spoken": [], "first_say": None, "gate": gate}
+          "spoken": [], "first_say": None, "gate": gate,
+          "source": meta.get("source", "text"), "events": [], "tools_used": [], "called": set()}
+    reply, skip_log = None, False
     try:
-        return await _ask(channel_id, user_text, extra_system, tm, on_sentence)
+        reply = await _ask(channel_id, user_text, extra_system, tm, on_sentence)
+        return reply
+    except (NotAddressed, asyncio.CancelledError):
+        skip_log = True                     # open mic said "not for Jarvis": not an exchange
+        raise
+    except Exception as e:
+        tm["events"].append(f"exception: {type(e).__name__}")
+        raise
     finally:
         meta["spoken"] = " ".join(tm["spoken"])
+        if not skip_log:
+            mining.record(channel_id, user_text, reply, tm, loop.time() - tm["start"])
         first = f" | first sentence {tm['first_say']:.1f}s" if tm["first_say"] is not None else ""
         log.info("timing: state %.1fs | model %.1fs (%d rounds, think %s) | tools %.1fs | total %.1fs%s",
                  tm["state"], tm["model"], tm["rounds"], "on" if tm["think"] else "off", tm["tools"],
@@ -180,7 +191,7 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict, on_
                  {"role": "tool", "tool_name": "get_quick_status", "content": json.dumps(snap, default=str)[:6000]}]
         log.info("prefetch: get_quick_status for a health question")
     think = tm["think"] = tm["think"] and THINK_OK
-    called = set()
+    called = tm["called"]
     nudged = False
     for _ in range(6):
         # Context length comes from the server (OLLAMA_CONTEXT_LENGTH in vult's zz-gpu.conf), so the bot,
@@ -203,6 +214,7 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict, on_
         msg = data.get("message", {})
         calls = msg.get("tool_calls") or []
         if not calls and data.get("done_reason") == "length":
+            tm["events"].append("runaway")
             log.warning("runaway: reply hit the %d-token cap (think %s)", payload["options"]["num_predict"], think)
             if not think and not tm.get("runaway_retried"):
                 tm["runaway_retried"] = True
@@ -211,9 +223,21 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict, on_
             msg = {**msg, "content": (msg.get("content") or "")[:1500].rstrip() + " ... (I got stuck there, sir; ask me again?)"}
         if not calls:
             raw = re.sub(r"<think>.*?</think>", "", msg.get("content", ""), flags=re.S).strip()
-            if not think and (not raw or guards.ANNOUNCE_RX.search(raw)):
-                think = tm["think"] = THINK_OK
-                log.info("retry: fast path gave %s; rerunning with thinking", "nothing" if not raw else "an announcement")
+            # Empty or "I'll do X" reply: retry ONCE. Models that can think rerun with thinking; models that can't
+            # (gemma) get told to act instead. Never retry after something was already spoken (voice would repeat
+            # it), and never more than once (a non-thinking model reruns identically and burns all 6 rounds).
+            if (not think and (not raw or guards.ANNOUNCE_RX.search(raw)) and not tm.get("retried")
+                    and not tm["spoken"]):
+                tm["retried"] = True
+                tm["events"].append("retry: " + ("empty" if not raw else "announced"))
+                if THINK_OK:
+                    think = tm["think"] = True
+                    log.info("retry: fast path gave %s; rerunning with thinking", "nothing" if not raw else "an announcement")
+                else:
+                    log.info("retry: fast path gave %s; telling the model to act", "nothing" if not raw else "an announcement")
+                    msgs += [{"role": "assistant", "content": raw or "(nothing)"},
+                             {"role": "user", "content": "Don't announce it. If that needs an action, call request_action "
+                              "(or the right tool) now. Otherwise just answer in one or two sentences."}]
                 continue
             reply = raw or "(no reply)"
             used_tool = any(m.get("role") == "tool" for m in msgs)
@@ -221,6 +245,7 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict, on_
             web_used = used_names & {"web_search", "fetch_page", "get_headlines", "get_weather", "get_calendar"}
             if not nudged and not web_used and (guards.CLAIM_RX.search(reply) or guards.SEARCH_RX.search(user_text)):
                 nudged = True
+                tm["events"].append("nudge_search")
                 log.info("nudge: %s without searching", "claimed a search" if guards.CLAIM_RX.search(reply) else "news-type question answered")
                 msgs += [{"role": "assistant", "content": reply},
                          {"role": "user", "content": "That needs a live search: call web_search now (then fetch_page if the snippets are thin) and answer only from what it returns. If it finds nothing solid, say so."}]
@@ -228,6 +253,7 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict, on_
             if not nudged and not used_tool and (guards.PROMISE_RX.search(reply) or guards.STATUS_RX.search(user_text)
                                                  or guards.DOUBT_RX.search(user_text)):
                 nudged = True
+                tm["events"].append("nudge_tool")
                 log.info("nudge: model answered without a tool; asking it to call one")
                 msgs += [{"role": "assistant", "content": reply},
                          {"role": "user", "content": "Don't announce it or answer from memory. Call the right tool now and answer from its result."}]
@@ -239,6 +265,7 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict, on_
                     continue
                 res = await lab_actions.tool_request_action({"action": act, "reason": f"Mitch asked: {user_text[:200]}", "_via": "guard"})
                 log.info("guard: model skipped request_action, forced %s -> %s", act, res)
+                tm["events"].append(f"guard_forced: {act}")
                 forced.append(res.get("error") or res.get("skipped") or
                               f"Approval box posted for: {ACTIONS[act]}. {res.get('note') + ' ' if res.get('note') else ''}"
                               "Nothing happens until you click Approve.")
@@ -269,10 +296,14 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict, on_
             t0 = loop.time()
             result = await registry.run_tool(fn.get("name"), args)
             tm["tools"] += loop.time() - t0
+            tm["tools_used"].append(fn.get("name"))
+            if isinstance(result, dict) and result.get("error"):
+                tm["events"].append(f"tool_error: {fn.get('name')}: {str(result['error'])[:80]}")
             if fn.get("name") == "request_action" and isinstance(result, dict) and ("status" in result or "skipped" in result):
                 called.add(args.get("action"))
             msgs.append({"role": "tool", "tool_name": fn.get("name"),
                          "content": json.dumps(result, default=str)[:6000]})
+    tm["events"].append("loop")
     return "I went in circles calling tools. Try rephrasing that."
 
 

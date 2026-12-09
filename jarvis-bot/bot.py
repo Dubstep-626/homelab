@@ -12,7 +12,7 @@ import discord
 from jarvis.config import CHANNEL_ID, OWNER_ID, TOKEN, log
 from jarvis.prompts import GAMING_MSG
 from jarvis.dclient import client
-from jarvis import agent, guards, lab_actions, lab_state, memory_store, net, tools_personal, voice_api, watchers
+from jarvis import agent, guards, lab_actions, lab_state, memory_store, mining, net, tools_personal, voice_api, watchers
 
 
 @client.event
@@ -27,6 +27,7 @@ async def on_ready():
         asyncio.create_task(tools_personal.reminder_loop())
         asyncio.create_task(lab_state.state_refresher())
         asyncio.create_task(watchers.watcher_loop())
+        asyncio.create_task(mining.review_loop())
     log.info("Logged in as %s; listening in channel %s for owner %s", client.user, CHANNEL_ID, OWNER_ID)
 
 
@@ -44,6 +45,9 @@ async def on_message(m: discord.Message):
         memory_store.history[m.channel.id].clear()
         memory_store._hist_save()
         await m.reply("Context cleared. (Things you asked me to remember stay; say 'forget #N' to drop one.)")
+        return
+    if text.lower() in {"review misses", "miss review"}:
+        await mining.post_review(7)
         return
     if await lab_actions.gaming_mode():
         await m.reply(GAMING_MSG)

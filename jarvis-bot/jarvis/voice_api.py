@@ -89,7 +89,7 @@ async def _voice_turn(data: dict, on_sentence) -> dict:
         return {"reply": quick, "rest": quick}
     if open_mic and not await lab_actions.ollama_up():
         return {"reply": "", "ignored": True}   # never wake vult for unprompted speech
-    meta = {}
+    meta = {"source": "voice"}
     async with voice_lock:
         if not await lab_actions.ollama_up() and not await lab_actions.wake_and_wait():
             msg = "The X570 did not come up, so I can't think right now."
