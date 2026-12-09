@@ -19,5 +19,7 @@ devices:
     ignore: true
   - device: /dev/sdb
     ignore: true
+  - device: /dev/sdc
+    ignore: true
 api:
   endpoint: 'http://192.168.0.172:8082'   # Scrutiny hub on the NAS (drives.lab.lan:8080 was the old NAS nginx)
