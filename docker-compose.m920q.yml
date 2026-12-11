@@ -354,3 +354,20 @@ services:
       COLLECTOR_API_ENDPOINT: http://192.168.0.172:8082
       COLLECTOR_HOST_ID: m920q
       COLLECTOR_RUN_STARTUP: "true"
+
+  authelia:
+    image: authelia/authelia:4.39.28
+    container_name: authelia
+    restart: unless-stopped
+    networks: [homelab]
+    ports:
+      - "127.0.0.1:9091:9091"   # host-side access for curl tests / host nginx
+    volumes:
+      - ./authelia/configuration.yml:/config/configuration.yml:ro
+      - /opt/homelab/authelia/data:/data
+      - /opt/homelab/authelia/secrets:/secrets:ro
+    environment:
+      TZ: America/Chicago
+      AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET_FILE: /secrets/jwt
+      AUTHELIA_SESSION_SECRET_FILE: /secrets/session
+      AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE: /secrets/storage

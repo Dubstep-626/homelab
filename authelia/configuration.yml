@@ -1,0 +1,70 @@
+# Authelia 4.39 — Deus Lab SSO (M920q)
+# Secrets are NOT in this file (repo is public). They come from
+# /opt/homelab/authelia/secrets via *_FILE env vars in the compose block.
+
+theme: 'dark'
+
+server:
+  address: 'tcp://:9091'
+  endpoints:
+    authz:
+      auth-request:
+        implementation: 'AuthRequest'
+
+log:
+  level: 'info'
+
+totp:
+  issuer: 'Deus Lab'
+  algorithm: 'SHA1'
+  digits: 6
+  period: 30
+  skew: 1
+
+webauthn:
+  disable: false
+  display_name: 'Deus Lab'
+
+authentication_backend:
+  password_reset:
+    disable: true
+  file:
+    path: '/data/users_database.yml'
+    watch: true
+    password:
+      algorithm: 'argon2'
+
+access_control:
+  default_policy: 'deny'
+  rules:
+    - domain: 'auth.lab.mitchthedubs.com'
+      policy: 'bypass'
+    - domain: '*.lab.mitchthedubs.com'
+      subject: 'group:admins'
+      policy: 'two_factor'
+
+session:
+  name: 'authelia_session'
+  same_site: 'lax'
+  expiration: '12h'
+  inactivity: '2h'
+  remember_me: '1M'
+  cookies:
+    - domain: 'lab.mitchthedubs.com'
+      authelia_url: 'https://auth.lab.mitchthedubs.com'
+
+regulation:
+  max_retries: 5
+  find_time: '10m'
+  ban_time: '30m'
+
+storage:
+  local:
+    path: '/data/db.sqlite3'
+
+# No SMTP: one-time codes (TOTP enrollment etc.) are written here.
+# Read with: sudo cat /opt/homelab/authelia/data/notification.txt
+notifier:
+  disable_startup_check: true
+  filesystem:
+    filename: '/data/notification.txt'
