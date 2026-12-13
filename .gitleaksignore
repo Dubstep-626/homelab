@@ -1,0 +1,5 @@
+# false positives: generic-api-key on "control-api:5000/..." URLs (no secret)
+8fcdd8c764e9424be71ec4c0b77e2a8bcee53e3e:n8n/jarvis-actions.json:generic-api-key:22
+89df8ecf817917b47187c700826466d0267cb8bf:n8n/jarvis-actions.json:generic-api-key:22
+8b3ef6be6fe9fac8315a5be774d07f11ab063e39:n8n/jarvis-actions.json:generic-api-key:22
+8b3ef6be6fe9fac8315a5be774d07f11ab063e39:n8n/jarvis-daily-briefing.json:generic-api-key:237
