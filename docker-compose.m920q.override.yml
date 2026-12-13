@@ -1,8 +1,4 @@
 services:
- lab-report:
-   volumes:
-     - /var/lib/homelab-restore:/restore:ro
-
   control-api:
     environment:
       GUNICORN_CMD_ARGS: "--worker-class gthread --threads 4 --timeout 60"
@@ -173,6 +169,7 @@ services:
     volumes:
       - lab-report-data:/data
       - ./lab-report/ssh:/root/.ssh      # id_ed25519 (+ known_hosts, written on first contact)
+      - /var/lib/homelab-restore:/restore:ro
     networks:
       - homelab
       - jarvis-logs                      # reach docker-proxy (read-only Docker API)
