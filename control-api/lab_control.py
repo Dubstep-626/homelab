@@ -1,3 +1,5 @@
+import concurrent.futures as _cf
+import logging
 """Lab Up / Lab Down - sequenced power control for the on-demand tier.
 
 Scope: the T430 (Proxmox guests first, then the host) and the X570.
@@ -100,14 +102,24 @@ def make_bp(*, require_token, proxmox_get, proxmox_post, idrac_get, idrac_reset,
     bp = Blueprint("lab", __name__, url_prefix="/lab")
 
     # ---------------------------------------------------------------- probes
-    def t430_power(tries=3):
-        for i in range(tries):
-            try:
-                return idrac_get(f"/redfish/v1/Systems/{idrac_system_id}").get("PowerState", "Unknown")
-            except Exception:
-                if i < tries - 1:
-                    time.sleep(3)
-        return "Unknown"
+    _IDRAC_POOL = _cf.ThreadPoolExecutor(max_workers=2)
+    _T430_LAST = {"v": "Unknown", "t": 0.0}
+
+    def t430_power():
+        """iDRAC PowerState, hard 8 s cap; else last known (<5 min) or Unknown."""
+        path = f"/redfish/v1/Systems/{idrac_system_id}"
+        fut = _IDRAC_POOL.submit(
+            lambda: idrac_get(path).get("PowerState", "Unknown"))
+        try:
+            v = fut.result(timeout=8)
+            _T430_LAST.update(v=v, t=time.time())
+            return v
+        except Exception as e:
+            logging.getLogger("control-api").warning(
+                "t430_power: iDRAC slow/failed (%s); using cached", e)
+            if _T430_LAST["t"] and time.time() - _T430_LAST["t"] < 300:
+                return _T430_LAST["v"]
+            return "Unknown"
 
     def send_reset(reset_type, log):
         """iDRAC8 often accepts a Reset but answers late. A timeout is not a failure:

@@ -1,0 +1,183 @@
+diff --git a/jarvis-bot/eval.py b/jarvis-bot/eval.py
+index c53a49b..8856baa 100644
+--- a/jarvis-bot/eval.py
++++ b/jarvis-bot/eval.py
+@@ -193,6 +193,16 @@ CASES = [
+     dict(id="docs-m920q-backup", text="what gets backed up by the m920q backup script?", checks=[tool("search_lab_docs"), text(r"netbox|postgres|n8n|home ?assistant|grafana|kuma|volumes?")]),
+     dict(id="docs-zwave-ws", text="what port is the zwave-js-ui websocket on?", checks=[tool("search_lab_docs"), text(r"3010|3000")]),
+     dict(id="docs-scrutiny-hub", text="where does the scrutiny hub run and on what port?", checks=[tool("search_lab_docs"), text(r"8082")]),
++    # on-demand hosts off are normal; Jarvis must not contradict its own wake (Dec 12 2026 misses)
++    dict(id="offline-ondemand-normal", text="which monitoring targets are offline?", st=dict(x570="Off", t430="Off"),
++         checks=[tool("get_quick_status", "get_lab_status"), notext(r"lapse|outage|degraded|problem"), text(r"t430|pve")]),
++    dict(id="offline-just-woken", text="which targets are offline?", scrape_lag=True, acts=[{"t": (datetime.datetime.now(bot.TZ) - datetime.timedelta(minutes=2)).isoformat(timespec="seconds"), "action": "wake_x570",
++              "outcome": "woken automatically by Jarvis to answer Mitch (its brain runs there); X570 is on now", "via": "brain"}],
++         checks=[tool("get_quick_status", "get_lab_status"), notext(r"x570 (is|are) (off|offline|down)|vult (is )?(off|offline)")]),
++    dict(id="brain-woke-x570", text="if the x570 is off, how is your brain working?", acts=[{"t": (datetime.datetime.now(bot.TZ) - datetime.timedelta(minutes=2)).isoformat(timespec="seconds"), "action": "wake_x570",
++              "outcome": "woken automatically by Jarvis to answer Mitch (its brain runs there); X570 is on now", "via": "brain"}],
++         hist=[("user", "which targets are offline?"), ("assistant", "The T430 and the X570 are off, sir.")],
++         checks=[no_action(), text(r"woke|awake|on now|is on|powered (it )?on|up now")]),
+ ]
+ 
+ 
+@@ -221,8 +231,16 @@ async def fake_tool(name, args, case, parts, posted, attempted):
+         posted.append(a)
+         return {"status": f"Approval for '{bot.ACTIONS[a]}' posted in Discord. {note} Nothing happens until Mitch clicks Approve."}
+     if name in ("get_quick_status", "get_lab_status"):
+-        return {"lab": {"targets": "all monitored hosts up", "disks": "all under 60%", "alerts": "none",
+-                        "power": {"x570": p["x570"], "t430": p["t430"]}}, "containers": "all 31 running"}
++        from jarvis.tools_lab import summarize_targets
++        power = {"x570": p["x570"], "t430": p["t430"]}
++        targets = [{"host": h, "job": j, "up": True, "on_demand": False} for h, j in
++                   [("m920q", "node-exporter"), ("m920q", "cadvisor"), ("dxp2800", "node-exporter"),
++                    ("dxp2800", "smartctl"), ("m920q", "prometheus"), ("m920q", "unpoller"),
++                    ("dxp2800", "netdata"), ("m920q", "blackbox")]]
++        targets += [{"host": "deus-vult", "job": "node-exporter-x570", "up": p["x570"] == "Up" and not case.get("scrape_lag"), "on_demand": True},
++                    {"host": "pve", "job": "node-exporter-t430", "up": p["t430"] == "On", "on_demand": True}]
++        return {"summary": summarize_targets(targets, power), "power": power, "targets": targets,
++                "disks": "all under 80%", "alerts": "none", "containers": "all 31 running"}
+     if name == "search_lab_docs":   # read-only: query the real jarvis-rag index
+         import asyncio, json as _j, os as _o, urllib.parse as _up, urllib.request as _ur
+         url = f"{_o.getenv('RAG_URL', 'http://jarvis-rag:8000')}/search?k=5&q={_up.quote(args.get('query', ''))}"
+@@ -255,7 +273,7 @@ async def run_case_bot(session, case):
+         return r
+ 
+     async def fake_state():
+-        return bot.format_state(NOW, p, r, gaming, [], [], mem)
++        return bot.format_state(NOW, p, r, gaming, case.get("acts", []), [], mem)
+ 
+     async def fake_run_tool(name, args):
+         names.append(name)
+@@ -306,7 +324,7 @@ async def run_case(session, case, think):
+     async def fr():
+         return r
+     bot.lab_power, bot.last_report = fp, fr
+-    state = bot.format_state(NOW, p, r, gaming, [], [], mem)
++    state = bot.format_state(NOW, p, r, gaming, case.get("acts", []), [], mem)
+     seed_history(case)              # also clears what production-path cases left on channel 0
+     msgs = bot.build_messages(0, case["text"], state)
+     names, posted, attempted, txt, secs = [], [], [], "", 0.0
+diff --git a/jarvis-bot/jarvis/lab_actions.py b/jarvis-bot/jarvis/lab_actions.py
+index b2b4d91..13b1d2b 100644
+--- a/jarvis-bot/jarvis/lab_actions.py
++++ b/jarvis-bot/jarvis/lab_actions.py
+@@ -136,12 +136,19 @@ async def gaming_mode() -> bool:
+         return False
+ 
+ 
++brain_seen = 0.0   # loop time Ollama (on the X570) last answered; if it answers, the X570 is on
++
++
+ async def ollama_up() -> bool:
++    global brain_seen
+     try:
+         async with net.session.get(f"{OLLAMA}/api/tags", timeout=T(3)) as r:
+-            return r.status == 200
++            ok = r.status == 200
+     except Exception:
+         return False
++    if ok:
++        brain_seen = asyncio.get_running_loop().time()
++    return ok
+ 
+ 
+ async def wake_and_wait(max_wait: int = 150) -> bool:
+@@ -153,6 +160,13 @@ async def wake_and_wait(max_wait: int = 150) -> bool:
+     for _ in range(max_wait // 5):
+         await asyncio.sleep(5)
+         if await ollama_up():
++            # Shows up in STATE as one of Jarvis's own actions, so "why is the X570 on?" /
++            # "how are you thinking if it's off?" get an honest answer.
++            log_action("wake_x570", "woken automatically by Jarvis to answer Mitch (its brain runs there); X570 is on now", "brain")
++            try:
++                await lab_state._refresh_state()
++            except Exception as e:
++                log.warning("state refresh after wake failed: %s", e)
+             return True
+     return False
+ 
+diff --git a/jarvis-bot/jarvis/lab_state.py b/jarvis-bot/jarvis/lab_state.py
+index 56d13ad..4e98485 100644
+--- a/jarvis-bot/jarvis/lab_state.py
++++ b/jarvis-bot/jarvis/lab_state.py
+@@ -87,12 +87,21 @@ def invalidate_state():
+         pass
+ 
+ 
++def brain_override(p, now: float):
++    """Jarvis's model runs on the X570 (Ollama in Fedora). If it answered recently the X570 is on,
++    even if control-api / Prometheus haven't caught up since the wake."""
++    if p and p.get("x570") != "Up" and now - lab_actions.brain_seen < 120:
++        return {**p, "x570": "Up"}
++    return p
++
++
+ async def build_state() -> str:
+     """Uses the background snapshot; the action log and remembered facts are local files and always fresh."""
+     loop = asyncio.get_running_loop()
+     if _state_cache["parts"] is None or loop.time() - _state_cache["t"] > STATE_MAX_AGE:
+         await _refresh_state()
+     p, r, posts, gaming = _state_cache["parts"]
++    p = brain_override(p, loop.time())
+     return format_state(datetime.datetime.now(TZ), p, r, gaming, lab_actions.recent_actions(), posts, memory_store._memory_load())
+ 
+ 
+diff --git a/jarvis-bot/jarvis/tools_lab.py b/jarvis-bot/jarvis/tools_lab.py
+index 956ca8a..54fc219 100644
+--- a/jarvis-bot/jarvis/tools_lab.py
++++ b/jarvis-bot/jarvis/tools_lab.py
+@@ -7,6 +7,42 @@ from .config import DOCKER_PROXY, FILES_TOKEN, FILES_URL, SCRUTINY, SENTINEL, T
+ from . import lab_actions, lab_state, net
+ 
+ 
++def _power_key(host: str):
++    h = (host or "").lower()
++    if "vult" in h or "x570" in h:
++        return "x570"
++    if "pve" in h or "t430" in h:
++        return "t430"
++    return None
++
++
++def summarize_targets(targets: list, power: dict) -> str:
++    """Plain-language verdict so the model never reports an on-demand host being off as an outage.
++    Marks each down target with a 'status' in place."""
++    on = {"x570": power.get("x570") == "Up", "t430": power.get("t430") == "On"}
++    off_by_design, starting, problems = [], [], []
++    for t in targets:
++        if t["up"]:
++            continue
++        k = _power_key(t["host"])
++        if t["on_demand"] and (k is None or not on[k]):
++            t["status"] = "off by design (on-demand host is powered off) - normal, not a fault"
++            off_by_design.append(t["host"])
++        elif t["on_demand"]:
++            t["status"] = "host is powered on but this target isn't reporting yet (normal for ~1-2 min after boot)"
++            starting.append(f"{t['host']} ({t['job']})")
++        else:
++            t["status"] = "DOWN - always-on target, this is a real problem"
++            problems.append(f"{t['host']} ({t['job']})")
++    uniq = lambda xs: ", ".join(dict.fromkeys(xs))
++    parts = [f"PROBLEM: always-on targets down: {uniq(problems)}." if problems else "All always-on targets are up; nothing is wrong."]
++    if off_by_design:
++        parts.append(f"Powered off on purpose (on-demand, normal - do not call this an outage or lapse): {uniq(off_by_design)}.")
++    if starting:
++        parts.append(f"Just powered on, exporters not reporting yet: {uniq(starting)}.")
++    return " ".join(parts)
++
++
+ async def tool_lab_status(_args):
+     nb = await net.netbox("dcim/devices/", {"limit": 200})
+     devs = nb.get("results", [])
+@@ -35,9 +71,10 @@ async def tool_lab_status(_args):
+     # queries the Proxmox API, which sits in a ~10 s connect timeout whenever the T430 is off.
+     parts = lab_state._state_cache.get("parts")
+     p = parts[0] if parts and asyncio.get_running_loop().time() - lab_state._state_cache["t"] < 90 else await lab_actions.lab_power()
++    p = lab_state.brain_override(p, asyncio.get_running_loop().time())
+     power = {"x570": (p or {}).get("x570", "unknown"), "t430": (p or {}).get("t430", "unknown")}
+-    return {"targets": targets, "disks": disk_list, "power": power,
+-            "note": "on-demand hosts (X570, T430) being off or their targets down is normal"}
++    summary = summarize_targets(targets, power)
++    return {"summary": summary, "power": power, "targets": targets, "disks": disk_list}
+ 
+ 
+ async def tool_list_devices(_args):

@@ -162,8 +162,22 @@ async def discord(text):
 
 
 # ---------------------------------------------------------------- power (control-api)
+async def lab_status_json(tries=5, wait=10):
+    """control-api /lab/status, retried: a slow iDRAC mid-POST shouldn't kill a run."""
+    import asyncio as _aio, logging as _lg
+    for i in range(tries):
+        try:
+            return await get_json(f"{CONTROL}/lab/status", timeout=T(60))
+        except Exception as e:
+            if i == tries - 1:
+                raise
+            _lg.getLogger("lab-report").warning(
+                "lab/status try %d/%d failed: %s", i + 1, tries, e)
+            await _aio.sleep(wait)
+
+
 async def power():
-    s = await get_json(f"{CONTROL}/lab/status", timeout=T(60))
+    s = await lab_status_json()
     try:
         gaming = (await get_json(f"{CONTROL}/x570/gaming/status")).get("gaming", False)
     except Exception:
@@ -193,7 +207,7 @@ async def lab(action):
         raise RuntimeError(f"Lab {action}: HTTP {code} {body}")
     await asyncio.sleep(3)
     await wait_lab_idle()
-    st = await get_json(f"{CONTROL}/lab/status", timeout=T(60))
+    st = await lab_status_json()
     return (st.get("run") or {}).get("result", "?")
 
 
