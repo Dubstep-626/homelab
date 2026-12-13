@@ -1,0 +1,10 @@
+[Unit]
+Description=Monthly backup restore test (first Sunday, after the nightly backup)
+
+[Timer]
+OnCalendar=Sun *-*-01..07 05:15:00
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target
