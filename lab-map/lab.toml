@@ -1,0 +1,261 @@
+# lab-map inventory — the hand-kept half of the public "state of the lab" page.
+# Live status (reachability, OS, containers, tailnet, Prometheus) is layered on by build.py.
+# PUBLIC PAGE: nothing in here should be secret. No Tailscale IPs, iDRAC, serials,
+# usernames, domains or tokens — build.py never renders those even if it sees them live.
+
+[site]
+title    = "Deus Lab"
+subtitle = "Self-hosted homelab · built to practice building it"
+author   = "Mitch"
+# How LAN IPs appear publicly: "full" (192.168.0.91), "octet" (.91), or "none"
+show_lan_ips = "octet"
+# Ages (days) after which a restore test is flagged
+restore_warn_days = 90
+
+[live]
+# All optional; anything that fails is skipped and the page still renders.
+probe_timeout   = 1.5
+docker          = true                  # `docker ps` on this host (run on the M920q)
+tailscale       = true                  # `tailscale status --json`
+prometheus_url  = "http://127.0.0.1:9090"   # set "" to skip
+
+# ---------------------------------------------------------------- networks
+[[network]]
+name = "LAN"
+cidr = "192.168.0.0/24"
+note = "Lab + house · one L2 segment"
+color = "blue"
+
+[[network]]
+name = "IoT · VLAN 30"
+cidr = "192.168.30.0/24"
+note = "No lab access · HA reaches in via M920q leg"
+color = "amber"
+
+[[network]]
+name = "Tailnet"
+cidr = "100.64.0.0/10"
+note = "All remote access · M920q is exit node"
+color = "teal"
+
+[security]
+exposure = ["0 port forwards", "No public DNS records for the lab", "Remote access only over Tailscale", "Suricata IPS on the router"]
+
+dns = [
+  "LAN clients → AdGuard (M920q, primary) / AdGuard (NAS, secondary) → upstream",
+  "Lab names → *.lab wildcard on nginx (M920q), TLS via DNS-01",
+  "Tailnet clients → MagicDNS → AdGuard",
+]
+
+# ---------------------------------------------------------------- path to internet
+# Rendered top-to-bottom as a chain, last item fans out to [[host]] entries by `port`.
+[[edge]]
+name = "Internet"
+detail = "AT&T Fiber · 1 Gbps"
+
+[[edge]]
+name = "AT&T BGW320-500"
+detail = "IP passthrough"
+kind = "isp"
+
+[[edge]]
+name = "UniFi Dream Router 7"
+detail = "Router/firewall · Suricata IPS · VLANs · Wi-Fi 7"
+kind = "router"
+
+[[edge]]
+name = "UniFi Flex 2.5G"
+detail = "Core switch · 2.5 GbE"
+kind = "switch"
+ports = "1 uplink · 2 NAS · 3 T430 · 4 X570 · 5 Flex Mini"
+
+# ---------------------------------------------------------------- hosts
+# probes: TCP ports tried in order; first that answers sets the state label.
+# idle_label: what to call "nothing answered" for hosts that are off on purpose.
+
+[[host]]
+id     = "m920q"
+name   = "M920q"
+role   = "Always-on services · exit node"
+model  = "Lenovo ThinkCentre M920q Tiny"
+os     = "Debian 13"
+ip     = "192.168.0.91"
+link   = "Flex Mini"
+ups    = "SL700U battery"
+specs  = ["i5-8600T · 6c", "32 GB", "1 TB NVMe (980 Pro)", "IoT VLAN leg eno2.30"]
+probes = [{ port = 443, label = "online" }, { port = 22, label = "online" }]
+tailscale_name = "m920q"
+docker_host = true
+
+[[host]]
+id     = "nas"
+name   = "DXP2800"
+role   = "Storage · backups · monitoring hub"
+model  = "UGREEN DXP2800 NAS"
+os     = "UGOS"
+ip     = "192.168.0.172"
+link   = "2.5G · port 2"
+ups    = "SL700U battery · NUT server"
+specs  = ["Intel N100", "8 GB", "RAID 1 · 2× WD Red Plus 4 TB"]
+probes = [{ port = 445, label = "online" }, { port = 22, label = "online" }]
+tailscale_name = "nas"
+services = ["NUT server", "Scrutiny hub", "Netdata parent", "AdGuard (secondary)", "smartctl-exporter", "rclone → Google Drive"]
+
+[[host]]
+id     = "pve"
+name   = "T430"
+role   = "Proxmox · security range (on demand)"
+model  = "Dell PowerEdge T430"
+os     = "Proxmox VE 9"
+ip     = "192.168.0.10"
+link   = "2.5G · port 3"
+ups    = "PSU1 battery · PSU2 surge"
+specs  = ["2× Xeon E5-2630 v3 · 16c/32t", "96 GB ECC", "PERC H730 · RAID 6 · 6× S3610 800 GB", "Exos X16 16 TB (bulk)"]
+probes = [{ port = 8006, label = "online" }]
+idle_label = "standby · powered on demand"
+tailscale_name = "pve"
+services = ["Proxmox VE", "iDRAC8 (Redfish power control)"]
+
+[[host]]
+id     = "vult"
+name   = "deus-vult"
+role   = "Workstation · Jarvis GPU node"
+model  = "X570 build"
+os     = "Fedora 45 KDE / Windows 11 (games)"
+ip     = "192.168.0.24"
+link   = "2.5G · port 4"
+ups    = "none (moving to CP1500)"
+specs  = ["Ryzen 9 3900X · 12c/24t", "64 GB DDR4-3200", "RTX 4070 Super 12 GB (display · TTS · STT)", "RTX 5060 Ti 16 GB (LLM)", "12 TB storage"]
+probes = [{ port = 22, label = "Fedora" }, { port = 47989, label = "Windows · gaming mode" }, { port = 135, label = "Windows · gaming mode" }]
+idle_label = "asleep · Wake-on-LAN"
+tailscale_name = "deus-vult"
+services = ["Ollama (gemma4:12b)", "Kokoro TTS", "Whisper STT (large-v3-turbo)", "Sunshine"]
+
+# ---------------------------------------------------------------- M920q service stack
+# match: substring of a running container name (defaults to lowercased name). Unmatched = grey.
+[[stack]]
+name = "Edge & auth"
+services = [
+  { name = "nginx", note = "TLS reverse proxy" },
+  { name = "Authelia", note = "SSO / MFA" },
+  { name = "AdGuard Home", match = "adguard", note = "DNS · primary" },
+  { name = "Homepage", note = "dashboard" },
+]
+
+[[stack]]
+name = "Observability"
+services = [
+  { name = "Prometheus" }, { name = "Alertmanager" }, { name = "Grafana" },
+  { name = "Uptime Kuma", match = "kuma" }, { name = "unpoller" }, { name = "Dozzle" },
+  { name = "sentinel" }, { name = "lab-report" },
+]
+
+[[stack]]
+name = "Automation & inventory"
+services = [
+  { name = "n8n" }, { name = "NetBox" },
+  { name = "control-api", note = "power · gaming mode · Lab Up/Down" },
+  { name = "docker-socket-proxy", match = "socket-proxy" },
+]
+
+[[stack]]
+name = "Jarvis (AI assistant)"
+services = [
+  { name = "jarvis-bot" }, { name = "jarvis-voice" }, { name = "jarvis-speech" }, { name = "jarvis-rag" },
+  { name = "Open WebUI", match = "webui" }, { name = "SearXNG", match = "searxng" },
+  { name = "Kokoro (CPU fallback)", match = "kokoro" },
+]
+
+[[stack]]
+name = "Home"
+services = [
+  { name = "Home Assistant", match = "homeassistant" }, { name = "matter-server", match = "matter" },
+  { name = "zwave-js-ui", match = "zwave" }, { name = "Scrypted" },
+]
+
+# ---------------------------------------------------------------- Jarvis pipeline
+[jarvis]
+summary = "Local voice + chat assistant that runs the lab semi-autonomously; risky actions wait for approval in Discord."
+pipeline = [
+  { step = "Wake / turn detect", where = "M920q", note = "Smart Turn · speaker verification" },
+  { step = "Speech-to-text", where = "4070 Super", note = "Whisper large-v3-turbo" },
+  { step = "Reasoning + tools", where = "5060 Ti", note = "gemma4:12b on Ollama · RAG over the repo" },
+  { step = "Text-to-speech", where = "4070 Super", note = "Kokoro · ~245 ms to first audio" },
+]
+fallback = "CPU fallbacks on the M920q when the workstation is asleep or gaming"
+
+# ---------------------------------------------------------------- backups
+# last_restore: ISO date of last successful restore test, or "" if never.
+[[backup]]
+name = "m920q-backup"
+src = "M920q"
+dst = "NAS"
+what = "NetBox pg_dump, n8n, Jarvis, sentinel, HA, Open WebUI, zwave-js-ui, Authelia"
+last_restore = "2026-12-06"
+restore_note = "HA check_config"
+
+[[backup]]
+name = "Off-site"
+src = "NAS"
+dst = "Google Drive"
+what = "Weekly encrypted rclone · keeps 3"
+last_restore = "2026-11-24"
+
+[[backup]]
+name = "x570-backup"
+src = "deus-vult"
+dst = "NAS"
+what = "Nightly 20:30 timer"
+last_restore = ""
+
+[[backup]]
+name = "di-backup"
+src = "Laptop"
+dst = "NAS"
+what = "ThinkPad T14 home"
+last_restore = ""
+
+[[backup]]
+name = "Offline copy"
+src = "NAS"
+dst = "SN570 (air-gapped)"
+what = "Switched USB hub · write then power off"
+last_restore = ""
+
+[backup_notes]
+not_backed_up = ["Ollama models (re-downloadable)", "Scrutiny history", "Laptop SD card"]
+
+# ---------------------------------------------------------------- power
+[[ups]]
+name = "CyberPower SL700U"
+status = "active"
+loads = ["NAS (NUT server)", "M920q", "T430 PSU1", "Flex switches (USB)"]
+
+[[ups]]
+name = "CyberPower CP1500PFCLCD"
+status = "planned"
+loads = ["deus-vult", "larger loads"]
+
+# ---------------------------------------------------------------- schedules
+[schedule]
+jobs = [
+  { when = "Daily 06:56", what = "Wake deus-vult (WoL)" },
+  { when = "Daily 07:00", what = "Jarvis daily briefing (n8n)" },
+  { when = "Daily 20:30", what = "x570-backup" },
+  { when = "Sun 09:00",   what = "Weekly lab report → Discord · updates need approval" },
+  { when = "Sun 09:30",   what = "This page regenerates" },
+  { when = "Sun 11:00",   what = "Jarvis failure review" },
+  { when = "Weekly",      what = "Encrypted off-site backup" },
+]
+
+# ---------------------------------------------------------------- roadmap (dashed on the page)
+[roadmap]
+items = [
+  { item = "Case swap → Phanteks Enthoo Pro 2 Server + 860 EVO 2 TB", status = "next" },
+  { item = "CP1500 UPS + NUT on deus-vult", status = "next" },
+  { item = "Restore-test tracking in the weekly report", status = "next" },
+  { item = "24 GB GPU for Jarvis (used 3090 / Titan RTX) via OCuLink", status = "evaluating" },
+  { item = "T430 security range: isolated bridge, Kali vs Wazuh / Security Onion / OpenVAS", status = "planned" },
+  { item = "OT mini-plant: OpenPLC + FUXA HMI + OPNsense IT/OT zones (Purdue)", status = "planned" },
+  { item = "Management + camera VLANs, onboarding SSID", status = "planned" },
+]
