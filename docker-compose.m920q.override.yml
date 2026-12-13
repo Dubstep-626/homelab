@@ -1,4 +1,8 @@
 services:
+ lab-report:
+   volumes:
+     - /var/lib/homelab-restore:/restore:ro
+
   control-api:
     environment:
       GUNICORN_CMD_ARGS: "--worker-class gthread --threads 4 --timeout 60"

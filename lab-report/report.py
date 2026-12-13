@@ -101,6 +101,52 @@ JARVIS = E("JARVIS_BOT_URL", "http://jarvis-bot:8099").rstrip("/")
 ACTION_HOOK = E("N8N_ACTION_WEBHOOK", "http://n8n:5678/webhook/jarvis-action")  # s after the detached M920q update before the after-check
 BACKUP_MAX_AGE = {"m920q-backup.service": 26 * 3600, "homelab-backup.service": 8 * 86400}
 
+# restore tests: written by homelab-restore-test on the M920q, mounted read-only
+RESTORE_LOG = "/restore/restore-tests.jsonl"
+RESTORE_MAX_DAYS = 90
+RESTORE_FLOWS = ("netbox-db stack ha uptime-kuma-data grafana-data grafana-dashboards "
+                 "scrypted-data fail2ban-config n8n-data jarvis-bot-data sentinel-data "
+                 "open-webui-data netbox_netbox-media-files netbox_netbox-scripts-files "
+                 "netbox_netbox-reports-files rclone-gdrive di-backup x570-backup pve-config").split()
+
+
+def restore_lines(attn):
+    """One summary line + a line per flow that is untested, stale (>90 d) or last failed."""
+    import json
+    ok, last = {}, {}
+    try:
+        with open(RESTORE_LOG) as fh:
+            for line in fh:
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                last[r["flow"]] = r
+                if r.get("result") == "ok":
+                    ok[r["flow"]] = r
+    except OSError as e:
+        attn.append(f"restore-test log unreadable ({e.__class__.__name__})")
+        return [f"⚠ restore-test log unreadable: {RESTORE_LOG}"]
+    now, out, bad = time.time(), [], []
+    for f in RESTORE_FLOWS:
+        r = ok.get(f)
+        failed = f in last and last[f].get("result") != "ok"
+        if not r:
+            bad.append(f"⚠ {f}: never restore-tested" + (" (last try FAILED)" if failed else ""))
+            continue
+        days = int((now - r["epoch"]) // 86400)
+        if failed:
+            bad.append(f"❌ {f}: last try failed ({last[f].get('detail', '')[:80]}); last good {days}d ago")
+        elif days > RESTORE_MAX_DAYS:
+            bad.append(f"⚠ {f}: last restore test {days}d ago")
+    good = len(RESTORE_FLOWS) - len(bad)
+    out.append(f"{'✅' if not bad else '⚠'} {good}/{len(RESTORE_FLOWS)} flows restore-tested "
+               f"within {RESTORE_MAX_DAYS} days")
+    out += bad
+    if bad:
+        attn.append(f"restore tests: {len(bad)} flow(s) untested 90+ days or failing")
+    return out
+
 session: aiohttp.ClientSession | None = None
 busy = asyncio.Lock()
 BG: set = set()
@@ -771,6 +817,10 @@ def build(r):
             L(f"{'✅' if ok else '❌'} {h} {b['unit']}: {b['result']}, finished {ago(b['epoch'])}")
             if not ok:
                 attn.append(f"backup {b['unit']} on {h}: {b['result']}, last {ago(b['epoch'])}")
+
+    L("\n**Restore tests**  (last good restore per flow; details: sudo homelab-restore-test last)")
+    for line in restore_lines(attn):
+        L(line)
 
     L("\n**Host health**  (containers that should run, crash loops, failed units, host checks)")
     for h, a in (r["agents"] or {}).items():
