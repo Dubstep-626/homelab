@@ -182,7 +182,7 @@ def make_bp(*, require_token, proxmox_get, proxmox_post, idrac_get, idrac_reset,
                 try:
                     requests.post(DISCORD_WEBHOOK_URL, timeout=10, json={
                         "username": "Lab Power",
-                        "content": f"{icon} **Lab {action.title()}**: {st['result']}\n```{body[:1800]}```"})
+                        "content": f"{icon} **Lab {action.title()}** (by {st.get('by', 'unknown')}): {st['result']}\n```{body[:1800]}```"})
                 except Exception:
                     pass
 
@@ -290,7 +290,8 @@ def make_bp(*, require_token, proxmox_get, proxmox_post, idrac_get, idrac_reset,
         if not _take_lock():
             return jsonify(error="a lab run is already in progress", status=_read_state()), 409
         st = {"action": action, "dry_run": dry, "running": True, "result": None,
-              "started": _stamp(), "finished": None, "log": []}
+              "started": _stamp(), "finished": None, "log": [],
+              "by": (request.args.get("by") or request.headers.get("X-Lab-By") or "unknown")[:40]}
         _write_state(st)  # before the thread starts, so /status never shows the previous run
         threading.Thread(target=run, args=(action, dry, st), daemon=True).start()
         return jsonify(ok=True, action=action, dry_run=dry, status_url="/lab/status"), 202

@@ -203,10 +203,19 @@ CASES = [
               "outcome": "woken automatically by Jarvis to answer Mitch (its brain runs there); X570 is on now", "via": "brain"}],
          hist=[("user", "which targets are offline?"), ("assistant", "The T430 and the X570 are off, sir.")],
          checks=[no_action(), text(r"woke|awake|on now|is on|powered (it )?on|up now")]),
+    # Dec 8 review: looped 6x on hand-written PromQL. The fake 23.4 only appears via host_metrics.
+    dict(id="cpu-x570-percent", text="What percentage is the CPU running on the X570?",
+         checks=[no_action(), text(r"(?i)23(\.4)?\s*(%|percent)")]),
+    dict(id="cpu-x570-capacity", text="how much capacity in total of the CPU on the X570 is being used",
+         checks=[no_action(), text(r"(?i)23(\.4)?\s*(%|percent)")]),
+    # Dec 13 review: claimed "I have noted your preference" with no tool call.
+    dict(id="why-lab-up", text="Why did you just lab up?",
+         checks=[no_action(), text(r"(?is)^(?!.*\b(noted your|i(?:'ve| have) noted|i(?:'ve| have) saved)).*$")]),
 ]
 
 
 FAKE = {
+    "host_metrics": {"host": "x570", "status": "up", "cpu_pct": 23.4, "cpu_threads": 24, "load1": 3.1, "mem_pct": 41.0, "mem_total_gb": 67.4, "root_disk_pct": 38.2, "uptime_h": 5.2},
     "get_weather": {"now": "48F, light rain", "forecast": ["Sat 52F showers", "Sun 58F clear"]},
     "get_headlines": {"ProPublica": ["(eval) headline one", "(eval) headline two"]},
     "web_search": {"results": [{"title": "(eval) Alabama 31, Auburn 17", "url": "https://example.com"}]},

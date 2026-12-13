@@ -17,7 +17,7 @@ from .schemas import TOOLS
 
 CORE = ["get_quick_status", "get_lab_status", "request_action", "web_search", "remember", "forget", "run_briefing"]
 GROUPS = {
-    "lab": (["list_devices", "get_device_info", "query_prometheus", "list_containers", "get_container_logs",
+    "lab": (["list_devices", "get_device_info", "host_metrics", "query_prometheus", "list_containers", "get_container_logs",
              "get_drives", "lockdown_status", "lockdown_on", "security_scan", "search_lab_docs"],
             r"\b(lab|repo|readme|configs?|configur\w*|scripts?|documented|set ?up|how does|server|hosts?|t430|x570|vult|m920q?|nas|proxmox|pve|containers?|docker|logs?|errors?|cpu|ram|"
             r"memory|disks?|drives?|ssds?|hdds?|nvme|storage|gpus?|temps?|temperature of|prometheus|netbox|devices?|"

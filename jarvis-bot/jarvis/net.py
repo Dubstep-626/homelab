@@ -22,7 +22,9 @@ async def http_json(method: str, url: str, **kw):
 async def prom(query: str):
     d = await http_json("GET", f"{PROM}/api/v1/query", params={"query": query})
     if "data" not in d:
-        raise RuntimeError(f"prometheus: {d}")
+        b = d.get("body") if isinstance(d.get("body"), dict) else d
+        why = str(b.get("error") or b.get("raw") or d)[:300]
+        raise RuntimeError(f"prometheus rejected the query ({b.get('errorType', d.get('http_status', '?'))}): {why}")
     return d["data"].get("result", [])
 
 

@@ -7,6 +7,7 @@ TOOL_FUNCS = {
     "get_lab_status": tools_lab.tool_lab_status,
     "list_devices": tools_lab.tool_list_devices,
     "get_device_info": tools_lab.tool_device_info,
+    "host_metrics": tools_lab.tool_host_metrics,
     "query_prometheus": tools_lab.tool_promql,
     "lockdown_status": tools_lab.tool_lockdown_status,
     "lockdown_on": tools_lab.tool_lockdown_on,

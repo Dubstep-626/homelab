@@ -8,6 +8,9 @@ import re
 from .config import ACTIONS, MODEL, OLLAMA, T, TZ, log
 from . import guards, lab_actions, lab_state, memory_store, mining, net, registry, routing
 
+# replies that claim a state change; only allowed when a tool actually ran
+DONE_CLAIM_RX = re.compile(r"\b(i(?:'ve| have)? (?:noted|saved|remembered|recorded|logged|updated|changed|set|scheduled|turned (?:on|off)|disabled|enabled)|(?:noted|logged) your|i(?:'ll| will) (?:remember|keep that in mind))\b", re.I)
+
 
 MAX_TOKENS = int(os.getenv("JARVIS_MAX_TOKENS", "700"))
 # JARVIS_SAMPLING=qwen: Qwen3's recommended settings per mode (non-thinking 0.7/0.8, thinking 0.6/0.95, top_k 20,
@@ -247,6 +250,20 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict, on_
                 continue
             reply = raw or "(no reply)"
             used_tool = any(m.get("role") == "tool" for m in msgs)
+            # Claimed it saved/changed/noted something but no tool ran (Dec 13: "I have noted your preference").
+            if not used_tool and DONE_CLAIM_RX.search(reply):
+                if ss or tm.get("spoken"):
+                    tm["events"].append("claim_spoken")   # already said aloud; mining flags it
+                elif not tm.get("claim_nudged"):
+                    tm["claim_nudged"] = True
+                    tm["events"].append("nudge_claim")
+                    msgs += [{"role": "assistant", "content": reply},
+                             {"role": "user", "content": "No tool ran, so nothing was saved, noted or changed - don't claim it was. "
+                              "Answer the actual question. If it's about something the lab did, call the status tool first."}]
+                    continue
+                else:
+                    tm["events"].append("claim_blocked")
+                    reply = "Correction, sir: I haven't saved or changed anything - no tool ran. Ask again and I'll check properly."
             used_names = {m.get("tool_name") for m in msgs if m.get("role") == "tool"}
             web_used = used_names & {"web_search", "fetch_page", "get_headlines", "get_weather", "get_calendar"}
             if not nudged and not web_used and (guards.CLAIM_RX.search(reply) or guards.SEARCH_RX.search(user_text)):

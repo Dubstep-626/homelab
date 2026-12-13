@@ -244,7 +244,7 @@ async def wait_lab_idle(limit=1500):
 async def lab(action):
     """POST /lab/up|down, retrying while another run holds the lock; wait for it to finish."""
     for _ in range(30):
-        code, body = await post_json(f"{CONTROL}/lab/{action}", auth=(action == "down"))
+        code, body = await post_json(f"{CONTROL}/lab/{action}?by=lab-report", auth=(action == "down"))
         if code == 202:
             break
         if code == 409:                    # e.g. the daily briefing or Jarvis is mid-run

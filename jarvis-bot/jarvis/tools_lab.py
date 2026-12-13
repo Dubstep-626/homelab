@@ -123,6 +123,46 @@ async def tool_promql(args):
 
 
 
+
+HOST_JOBS = {"x570": "node-exporter-x570", "vult": "node-exporter-x570", "deus": "node-exporter-x570",
+             "t430": "node-exporter-t430", "pve": "node-exporter-t430", "proxmox": "node-exporter-t430",
+             "nas": "node-exporter-nas", "ugreen": "node-exporter-nas",
+             "m920q": "node-exporter-m920q", "m920": "node-exporter-m920q"}
+
+
+async def tool_host_metrics(args):
+    """CPU/mem/disk/load/uptime for one host from node-exporter; no model-written PromQL."""
+    import asyncio
+    h = re.sub(r"[^a-z0-9]", "", str(args.get("host", "")).lower())
+    job = next((j for k, j in HOST_JOBS.items() if k in h), None)
+    if not job:
+        return {"error": f"unknown host {h!r}; use x570, t430, nas or m920q"}
+    sel = f'job="{job}"'
+    q = {
+        "up": f"up{{{sel}}}",
+        "cpu_pct": f'100 * (1 - avg(rate(node_cpu_seconds_total{{{sel},mode="idle"}}[2m])))',
+        "cpu_threads": f'count(node_cpu_seconds_total{{{sel},mode="idle"}})',
+        "load1": f"node_load1{{{sel}}}",
+        "mem_pct": f"100 * (1 - node_memory_MemAvailable_bytes{{{sel}}} / node_memory_MemTotal_bytes{{{sel}}})",
+        "mem_total_gb": f"node_memory_MemTotal_bytes{{{sel}}} / 1e9",
+        "root_disk_pct": f'100 * (1 - node_filesystem_avail_bytes{{{sel},mountpoint="/"}} / node_filesystem_size_bytes{{{sel},mountpoint="/"}})',
+        "uptime_h": f"(time() - node_boot_time_seconds{{{sel}}}) / 3600",
+    }
+
+    async def one(expr):
+        try:
+            rows = await net.prom(expr)
+            return round(float(rows[0]["value"][1]), 1) if rows else None
+        except Exception:
+            return None
+
+    vals = await asyncio.gather(*(one(e) for e in q.values()))
+    out = dict(zip(q.keys(), vals))
+    if not out.get("up"):
+        return {"host": h, "status": "offline (no fresh metrics from its exporter)"}
+    out.pop("up")
+    return {"host": h, "status": "up", **out}
+
 async def tool_lockdown_status(_args):
     return await net.http_json("GET", f"{SENTINEL}/status")
 

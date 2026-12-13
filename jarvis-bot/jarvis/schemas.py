@@ -17,8 +17,14 @@ TOOLS = [
             "name": {"type": "string", "description": "Device name or part of it, e.g. pve, m920q, flex-25g, dxp2800"}},
             "required": ["name"]}}},
     {"type": "function", "function": {
+        "name": "host_metrics",
+        "description": "Current CPU %, memory %, root disk %, load, CPU threads and uptime for ONE lab host (x570/vult, t430/pve, nas, m920q). Use this for any how-busy / CPU / RAM / disk / uptime question; do not write PromQL for those.",
+        "parameters": {"type": "object", "properties": {
+            "host": {"type": "string", "description": "x570, t430, nas or m920q"}},
+            "required": ["host"]}}},
+    {"type": "function", "function": {
         "name": "query_prometheus",
-        "description": "Run a read-only PromQL instant query for metrics not covered by get_lab_status (CPU, memory, temperatures, uptime, network).",
+        "description": "Run a read-only PromQL instant query, ONLY for metrics host_metrics and get_lab_status don't cover (temperatures, network, per-container). Node-exporter jobs: node-exporter-x570, node-exporter-t430, node-exporter-nas, node-exporter-m920q. If Prometheus rejects a query, read the error and fix the query once; don't repeat it.",
         "parameters": {"type": "object", "properties": {
             "query": {"type": "string", "description": "PromQL expression"}},
             "required": ["query"]}}},
