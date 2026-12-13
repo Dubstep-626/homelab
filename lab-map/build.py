@@ -285,6 +285,7 @@ def render(cfg: dict, live: dict | None) -> str:
     if containers is not None: used.append("docker ps")
     if ts: used.append("tailscale status")
     if prom: used.append("Prometheus")
+    links = "".join(f'<a href="{e(l["url"])}">{e(l["label"])}</a>' for l in cfg.get("link", []))
     gen_txt = gen_dt.strftime("%a %b %-d, %Y · %-I:%M %p ") + (live.get("tz") or gen_dt.strftime("%Z"))
 
     return f"""<!DOCTYPE html>
@@ -292,8 +293,10 @@ def render(cfg: dict, live: dict | None) -> str:
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(site["title"])} · state of the lab</title>
 <meta name="description" content="{e(site.get("subtitle",""))}">
+<link rel="canonical" href="{e(site.get("url",""))}">
 <style>{CSS}</style></head>
 <body><main>
+<nav class="links">{links}</nav>
 <header class="top">
   <div><h1>{e(site["title"])}</h1><p class="muted">{e(site.get("subtitle",""))}</p></div>
   <div class="gen"><small>Auto-generated weekly</small><b>{e(gen_txt)}</b></div>
@@ -380,6 +383,8 @@ aside,.main{display:flex;flex-direction:column;gap:18px;min-width:0}
 @media(max-width:640px){.backups td{display:block;border:0;padding:2px 0}.backups tr{display:block;border-bottom:1px solid var(--line);padding:8px 0}}
 .road{list-style:none;margin:0;padding:0}.road li{padding:7px 10px;border:1px dashed var(--line);border-radius:8px;margin-bottom:6px}
 .road .r-next .chip{color:var(--amber)}.road .r-evaluating .chip{color:var(--violet)}
+.links{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:18px;font-size:13px}
+.links a{color:var(--blue);text-decoration:none}.links a:hover{text-decoration:underline}
 footer{margin-top:24px;color:var(--mut);font-size:12px;border-top:1px solid var(--line);padding-top:12px}
 """
 
