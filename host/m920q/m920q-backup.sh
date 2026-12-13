@@ -16,7 +16,7 @@ DEST=/volume1/docker/m920q-backup
 KEY=/root/.ssh/id_ed25519_nas
 
 # full volume names; output file = name without the "homelab-bundle_" prefix
-VOLS="homelab-bundle_uptime-kuma-data homelab-bundle_grafana-data homelab-bundle_grafana-dashboards
+VOLS="homelab-bundle_uptime-kuma-data homelab-bundle_grafana-data
       homelab-bundle_scrypted-data homelab-bundle_fail2ban-config
       homelab-bundle_n8n-data homelab-bundle_jarvis-bot-data homelab-bundle_sentinel-data
       homelab-bundle_open-webui-data

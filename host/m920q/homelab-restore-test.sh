@@ -22,10 +22,10 @@ NETBOX_DB=netbox-postgres-1
 PG=restore-test-pg
 MAX_DAYS=90
 
-VOL_FLOWS="uptime-kuma-data grafana-data grafana-dashboards scrypted-data
+VOL_FLOWS="uptime-kuma-data grafana-data scrypted-data
   fail2ban-config n8n-data jarvis-bot-data sentinel-data open-webui-data
   netbox_netbox-media-files netbox_netbox-scripts-files netbox_netbox-reports-files"
-AUTO_FLOWS="netbox-db stack ha $VOL_FLOWS"
+AUTO_FLOWS=$(echo netbox-db stack ha $VOL_FLOWS)  # one line, single spaces
 MANUAL_FLOWS="rclone-gdrive di-backup x570-backup pve-config"
 
 mkdir -p "$(dirname "$LOG")"

@@ -104,7 +104,7 @@ BACKUP_MAX_AGE = {"m920q-backup.service": 26 * 3600, "homelab-backup.service": 8
 # restore tests: written by homelab-restore-test on the M920q, mounted read-only
 RESTORE_LOG = "/restore/restore-tests.jsonl"
 RESTORE_MAX_DAYS = 90
-RESTORE_FLOWS = ("netbox-db stack ha uptime-kuma-data grafana-data grafana-dashboards "
+RESTORE_FLOWS = ("netbox-db stack ha uptime-kuma-data grafana-data "
                  "scrypted-data fail2ban-config n8n-data jarvis-bot-data sentinel-data "
                  "open-webui-data netbox_netbox-media-files netbox_netbox-scripts-files "
                  "netbox_netbox-reports-files rclone-gdrive di-backup x570-backup pve-config").split()

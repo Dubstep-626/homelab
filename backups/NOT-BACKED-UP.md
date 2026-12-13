@@ -9,6 +9,7 @@ What a restore will NOT bring back, and why. Jarvis reads this file.
 | Open WebUI `cache/` | M920q, open-webui-data | ~1 GB of embedding/Whisper models | Re-downloaded on demand |
 | prometheus-data | M920q volume | Metrics history only | Lose graphs history; alerts keep working |
 | Home Assistant recorder DB (`home-assistant_v2.db`) | M920q, homeassistant/ | Large, churns constantly | Lose HA history/logbook; config and entities are backed up |
+| grafana-dashboards volume | M920q | Always empty: dashboards live in grafana.db (grafana-data) and ./grafana/provisioning (repo) | Nothing |
 | NetBox Redis | M920q | Cache/queue only | Rebuilt by NetBox |
 | Anonymous Docker volumes | M920q | Disposable by design | Nothing of value |
 | Scrutiny history | NAS | Trend data only | Lose SMART trend graphs; live SMART still read |
