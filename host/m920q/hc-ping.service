@@ -1,0 +1,8 @@
+[Unit]
+Description=Healthchecks.io dead-man's switch ping (off-site alert if the M920q goes dark)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hc-ping.sh

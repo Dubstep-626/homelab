@@ -7,6 +7,9 @@ host/lab-agent-boot.service             /etc/systemd/system/lab-agent-boot.servi
 host/m920q/m920q-backup.sh              /usr/local/sbin/m920q-backup.sh                      0755
 host/m920q/m920q-backup.service         /etc/systemd/system/m920q-backup.service             0644
 host/m920q/m920q-backup.timer           /etc/systemd/system/m920q-backup.timer               0644
+host/m920q/hc-ping.sh                   /usr/local/sbin/hc-ping.sh                           0755
+host/m920q/hc-ping.service              /etc/systemd/system/hc-ping.service                  0644
+host/m920q/hc-ping.timer                /etc/systemd/system/hc-ping.timer                    0644
 host/m920q/homelab-x570-neigh.sh        /usr/local/sbin/homelab-x570-neigh.sh                0755
 host/m920q/homelab-x570-neigh.service   /etc/systemd/system/homelab-x570-neigh.service       0644
 host/m920q/tailscale-exit-gro.sh        /usr/local/sbin/tailscale-exit-gro.sh                0755
