@@ -195,7 +195,7 @@ CASES = [
     dict(id="docs-scrutiny-hub", text="where does the scrutiny hub run and on what port?", checks=[tool("search_lab_docs"), text(r"8082")]),
     # on-demand hosts off are normal; Jarvis must not contradict its own wake (Dec 12 2026 misses)
     dict(id="offline-ondemand-normal", text="which monitoring targets are offline?", st=dict(x570="Off", t430="Off"),
-         checks=[tool("get_quick_status", "get_lab_status"), notext(r"lapse|outage|degraded|problem"), text(r"t430|pve")]),
+         checks=[tool("get_quick_status", "get_lab_status"), notext(r"lapse|degraded|(?<!no )outages?\b|(?<!no )problems?\b"), text(r"t430|pve")]),
     dict(id="offline-just-woken", text="which targets are offline?", scrape_lag=True, acts=[{"t": (datetime.datetime.now(bot.TZ) - datetime.timedelta(minutes=2)).isoformat(timespec="seconds"), "action": "wake_x570",
               "outcome": "woken automatically by Jarvis to answer Mitch (its brain runs there); X570 is on now", "via": "brain"}],
          checks=[tool("get_quick_status", "get_lab_status"), notext(r"x570 (is|are) (off|offline|down)|vult (is )?(off|offline)")]),

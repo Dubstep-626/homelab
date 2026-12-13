@@ -20,8 +20,12 @@ _QWEN = {False: {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0, "pre
 # GEMMA_ADAPTER: per-family settings. Qwen unchanged; gemma gets low-temperature sampling for steadier
 # tool calls and never thinks (it burned the whole think budget on conditionals in the Dec 2026 shootout).
 IS_GEMMA = MODEL.lower().startswith("gemma")
-THINK_OK = not IS_GEMMA
+# MISTRAL_ADAPTER (Dec 2026 Ministral 3 test): the instruct checkpoint has no thinking mode (Ollama rejects
+# think=true for it) and Mistral recommends very low temperature for steady tool calls.
+IS_MISTRAL = MODEL.lower().startswith(("ministral", "mistral"))
+THINK_OK = not (IS_GEMMA or IS_MISTRAL)
 _GEMMA = {"temperature": float(os.getenv("JARVIS_GEMMA_TEMP", "0.3")), "top_p": 0.95, "top_k": 64}
+_MISTRAL = {"temperature": float(os.getenv("JARVIS_MISTRAL_TEMP", "0.15")), "top_p": 0.95}
 
 
 def model_options(think: bool) -> dict:
@@ -30,6 +34,8 @@ def model_options(think: bool) -> dict:
         opts.update(_QWEN[bool(think)])
     elif IS_GEMMA and SAMPLING in ("default", "gemma"):
         opts.update(_GEMMA)
+    elif IS_MISTRAL and SAMPLING in ("default", "mistral"):
+        opts.update(_MISTRAL)
     return opts
 MAX_TOKENS_THINK = int(os.getenv("JARVIS_MAX_TOKENS_THINK", "3000"))
 
