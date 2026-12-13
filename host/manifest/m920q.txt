@@ -23,6 +23,6 @@ host/m920q/iot/interfaces-iot           /etc/network/interfaces.d/iot           
 host/m920q/lab-map.service               /etc/systemd/system/lab-map.service                  0644
 host/m920q/lab-map.timer                 /etc/systemd/system/lab-map.timer                    0644
 host/m920q/lab-map.path                  /etc/systemd/system/lab-map.path                     0644
-host/m920q/homelab-restore-test.sh      /usr/local/sbin/homelab-restore-test                 0 755
-host/m920q/homelab-restore-test.service /etc/systemd/system/homelab-restore-test.service     0 644
-host/m920q/homelab-restore-test.timer   /etc/systemd/system/homelab-restore-test.timer       0 644
+host/m920q/homelab-restore-test.sh      /usr/local/sbin/homelab-restore-test                 0755
+host/m920q/homelab-restore-test.service /etc/systemd/system/homelab-restore-test.service     0644
+host/m920q/homelab-restore-test.timer   /etc/systemd/system/homelab-restore-test.timer       0644
