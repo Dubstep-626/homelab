@@ -12,7 +12,7 @@ import discord
 from jarvis.config import CHANNEL_ID, OWNER_ID, TOKEN, log
 from jarvis.prompts import GAMING_MSG
 from jarvis.dclient import client
-from jarvis import agent, guards, lab_actions, lab_state, memory_store, mining, net, tools_personal, voice_api, watchers
+from jarvis import agent, guards, lab_actions, lab_state, memory_store, mining, net, tools_personal, voice_api, warm, watchers
 
 
 @client.event
@@ -28,6 +28,7 @@ async def on_ready():
         asyncio.create_task(lab_state.state_refresher())
         asyncio.create_task(watchers.watcher_loop())
         asyncio.create_task(mining.review_loop())
+        asyncio.create_task(warm.warm_loop())
     log.info("Logged in as %s; listening in channel %s for owner %s", client.user, CHANNEL_ID, OWNER_ID)
 
 
