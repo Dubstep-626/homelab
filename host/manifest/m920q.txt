@@ -20,3 +20,5 @@ host/m920q/iot/iot-firewall.sh          /usr/local/sbin/iot-firewall.sh         
 host/m920q/iot/iot-firewall.service     /etc/systemd/system/iot-firewall.service             0644
 host/m920q/iot/interfaces-iot           /etc/network/interfaces.d/iot                        0644
 # homelab-push.{service,timer} and .git/hooks/post-commit are symlinks into the checkout: they can't drift.
+host/m920q/lab-map.service               /etc/systemd/system/lab-map.service                  0644
+host/m920q/lab-map.timer                 /etc/systemd/system/lab-map.timer                    0644

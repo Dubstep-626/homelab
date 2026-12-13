@@ -1,0 +1,9 @@
+[Unit]
+Description=Weekly lab-map publish (Sunday, after the weekly report)
+
+[Timer]
+OnCalendar=Sun *-*-* 09:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

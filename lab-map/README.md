@@ -11,7 +11,7 @@ to write a page containing a 100.64/10 address.
 ## Install (M920q)
 1. `ssh-keygen -t ed25519 -f ~/.ssh/site_deploy -N ""` → add the .pub as a **write** deploy key on the Pages repo.
 2. `sudo install -m 0640 -o root -g havok lab-map/publish.env.example /etc/lab-map.env` and edit it.
-3. Add both units in `host/m920q/systemd/` to `host/manifest/m920q.txt`, commit, `sudo host/install.sh apply`.
+3. Add both units in `host/m920q/` to `host/manifest/m920q.txt`, commit, `sudo host/install.sh apply`.
 4. First run by hand (accepts GitHub's host key): `lab-map/publish.sh`
 5. `sudo systemctl enable --now lab-map.timer`
 
