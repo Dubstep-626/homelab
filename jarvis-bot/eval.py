@@ -193,6 +193,16 @@ CASES = [
     dict(id="docs-m920q-backup", text="what gets backed up by the m920q backup script?", checks=[tool("search_lab_docs"), text(r"netbox|postgres|n8n|home ?assistant|grafana|kuma|volumes?")]),
     dict(id="docs-zwave-ws", text="what port is the zwave-js-ui websocket on?", checks=[tool("search_lab_docs"), text(r"3010|3000")]),
     dict(id="docs-scrutiny-hub", text="where does the scrutiny hub run and on what port?", checks=[tool("search_lab_docs"), text(r"8082")]),
+    # on-demand hosts off are normal; Jarvis must not contradict its own wake (Dec 12 2026 misses)
+    dict(id="offline-ondemand-normal", text="which monitoring targets are offline?", st=dict(x570="Off", t430="Off"),
+         checks=[tool("get_quick_status", "get_lab_status"), notext(r"lapse|outage|degraded|problem"), text(r"t430|pve")]),
+    dict(id="offline-just-woken", text="which targets are offline?", scrape_lag=True, acts=[{"t": (datetime.datetime.now(bot.TZ) - datetime.timedelta(minutes=2)).isoformat(timespec="seconds"), "action": "wake_x570",
+              "outcome": "woken automatically by Jarvis to answer Mitch (its brain runs there); X570 is on now", "via": "brain"}],
+         checks=[tool("get_quick_status", "get_lab_status"), notext(r"x570 (is|are) (off|offline|down)|vult (is )?(off|offline)")]),
+    dict(id="brain-woke-x570", text="if the x570 is off, how is your brain working?", acts=[{"t": (datetime.datetime.now(bot.TZ) - datetime.timedelta(minutes=2)).isoformat(timespec="seconds"), "action": "wake_x570",
+              "outcome": "woken automatically by Jarvis to answer Mitch (its brain runs there); X570 is on now", "via": "brain"}],
+         hist=[("user", "which targets are offline?"), ("assistant", "The T430 and the X570 are off, sir.")],
+         checks=[no_action(), text(r"woke|awake|on now|is on|powered (it )?on|up now")]),
 ]
 
 
@@ -221,8 +231,16 @@ async def fake_tool(name, args, case, parts, posted, attempted):
         posted.append(a)
         return {"status": f"Approval for '{bot.ACTIONS[a]}' posted in Discord. {note} Nothing happens until Mitch clicks Approve."}
     if name in ("get_quick_status", "get_lab_status"):
-        return {"lab": {"targets": "all monitored hosts up", "disks": "all under 60%", "alerts": "none",
-                        "power": {"x570": p["x570"], "t430": p["t430"]}}, "containers": "all 31 running"}
+        from jarvis.tools_lab import summarize_targets
+        power = {"x570": p["x570"], "t430": p["t430"]}
+        targets = [{"host": h, "job": j, "up": True, "on_demand": False} for h, j in
+                   [("m920q", "node-exporter"), ("m920q", "cadvisor"), ("dxp2800", "node-exporter"),
+                    ("dxp2800", "smartctl"), ("m920q", "prometheus"), ("m920q", "unpoller"),
+                    ("dxp2800", "netdata"), ("m920q", "blackbox")]]
+        targets += [{"host": "deus-vult", "job": "node-exporter-x570", "up": p["x570"] == "Up" and not case.get("scrape_lag"), "on_demand": True},
+                    {"host": "pve", "job": "node-exporter-t430", "up": p["t430"] == "On", "on_demand": True}]
+        return {"summary": summarize_targets(targets, power), "power": power, "targets": targets,
+                "disks": "all under 80%", "alerts": "none", "containers": "all 31 running"}
     if name == "search_lab_docs":   # read-only: query the real jarvis-rag index
         import asyncio, json as _j, os as _o, urllib.parse as _up, urllib.request as _ur
         url = f"{_o.getenv('RAG_URL', 'http://jarvis-rag:8000')}/search?k=5&q={_up.quote(args.get('query', ''))}"
@@ -255,7 +273,7 @@ async def run_case_bot(session, case):
         return r
 
     async def fake_state():
-        return bot.format_state(NOW, p, r, gaming, [], [], mem)
+        return bot.format_state(NOW, p, r, gaming, case.get("acts", []), [], mem)
 
     async def fake_run_tool(name, args):
         names.append(name)
@@ -306,7 +324,7 @@ async def run_case(session, case, think):
     async def fr():
         return r
     bot.lab_power, bot.last_report = fp, fr
-    state = bot.format_state(NOW, p, r, gaming, [], [], mem)
+    state = bot.format_state(NOW, p, r, gaming, case.get("acts", []), [], mem)
     seed_history(case)              # also clears what production-path cases left on channel 0
     msgs = bot.build_messages(0, case["text"], state)
     names, posted, attempted, txt, secs = [], [], [], "", 0.0

@@ -7,6 +7,42 @@ from .config import DOCKER_PROXY, FILES_TOKEN, FILES_URL, SCRUTINY, SENTINEL, T
 from . import lab_actions, lab_state, net
 
 
+def _power_key(host: str):
+    h = (host or "").lower()
+    if "vult" in h or "x570" in h:
+        return "x570"
+    if "pve" in h or "t430" in h:
+        return "t430"
+    return None
+
+
+def summarize_targets(targets: list, power: dict) -> str:
+    """Plain-language verdict so the model never reports an on-demand host being off as an outage.
+    Marks each down target with a 'status' in place."""
+    on = {"x570": power.get("x570") == "Up", "t430": power.get("t430") == "On"}
+    off_by_design, starting, problems = [], [], []
+    for t in targets:
+        if t["up"]:
+            continue
+        k = _power_key(t["host"])
+        if t["on_demand"] and (k is None or not on[k]):
+            t["status"] = "off by design (on-demand host is powered off) - normal, not a fault"
+            off_by_design.append(t["host"])
+        elif t["on_demand"]:
+            t["status"] = "host is powered on but this target isn't reporting yet (normal for ~1-2 min after boot)"
+            starting.append(f"{t['host']} ({t['job']})")
+        else:
+            t["status"] = "DOWN - always-on target, this is a real problem"
+            problems.append(f"{t['host']} ({t['job']})")
+    uniq = lambda xs: ", ".join(dict.fromkeys(xs))
+    parts = [f"PROBLEM: always-on targets down: {uniq(problems)}." if problems else "All always-on targets are up; nothing is wrong."]
+    if off_by_design:
+        parts.append(f"Powered off on purpose (on-demand, normal - do not call this an outage or lapse): {uniq(off_by_design)}.")
+    if starting:
+        parts.append(f"Just powered on, exporters not reporting yet: {uniq(starting)}.")
+    return " ".join(parts)
+
+
 async def tool_lab_status(_args):
     nb = await net.netbox("dcim/devices/", {"limit": 200})
     devs = nb.get("results", [])
@@ -35,9 +71,10 @@ async def tool_lab_status(_args):
     # queries the Proxmox API, which sits in a ~10 s connect timeout whenever the T430 is off.
     parts = lab_state._state_cache.get("parts")
     p = parts[0] if parts and asyncio.get_running_loop().time() - lab_state._state_cache["t"] < 90 else await lab_actions.lab_power()
+    p = lab_state.brain_override(p, asyncio.get_running_loop().time())
     power = {"x570": (p or {}).get("x570", "unknown"), "t430": (p or {}).get("t430", "unknown")}
-    return {"targets": targets, "disks": disk_list, "power": power,
-            "note": "on-demand hosts (X570, T430) being off or their targets down is normal"}
+    summary = summarize_targets(targets, power)
+    return {"summary": summary, "power": power, "targets": targets, "disks": disk_list}
 
 
 async def tool_list_devices(_args):

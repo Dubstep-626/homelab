@@ -136,12 +136,19 @@ async def gaming_mode() -> bool:
         return False
 
 
+brain_seen = 0.0   # loop time Ollama (on the X570) last answered; if it answers, the X570 is on
+
+
 async def ollama_up() -> bool:
+    global brain_seen
     try:
         async with net.session.get(f"{OLLAMA}/api/tags", timeout=T(3)) as r:
-            return r.status == 200
+            ok = r.status == 200
     except Exception:
         return False
+    if ok:
+        brain_seen = asyncio.get_running_loop().time()
+    return ok
 
 
 async def wake_and_wait(max_wait: int = 150) -> bool:
@@ -153,6 +160,13 @@ async def wake_and_wait(max_wait: int = 150) -> bool:
     for _ in range(max_wait // 5):
         await asyncio.sleep(5)
         if await ollama_up():
+            # Shows up in STATE as one of Jarvis's own actions, so "why is the X570 on?" /
+            # "how are you thinking if it's off?" get an honest answer.
+            log_action("wake_x570", "woken automatically by Jarvis to answer Mitch (its brain runs there); X570 is on now", "brain")
+            try:
+                await lab_state._refresh_state()
+            except Exception as e:
+                log.warning("state refresh after wake failed: %s", e)
             return True
     return False
 

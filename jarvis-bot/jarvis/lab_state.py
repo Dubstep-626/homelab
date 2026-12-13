@@ -87,12 +87,21 @@ def invalidate_state():
         pass
 
 
+def brain_override(p, now: float):
+    """Jarvis's model runs on the X570 (Ollama in Fedora). If it answered recently the X570 is on,
+    even if control-api / Prometheus haven't caught up since the wake."""
+    if p and p.get("x570") != "Up" and now - lab_actions.brain_seen < 120:
+        return {**p, "x570": "Up"}
+    return p
+
+
 async def build_state() -> str:
     """Uses the background snapshot; the action log and remembered facts are local files and always fresh."""
     loop = asyncio.get_running_loop()
     if _state_cache["parts"] is None or loop.time() - _state_cache["t"] > STATE_MAX_AGE:
         await _refresh_state()
     p, r, posts, gaming = _state_cache["parts"]
+    p = brain_override(p, loop.time())
     return format_state(datetime.datetime.now(TZ), p, r, gaming, lab_actions.recent_actions(), posts, memory_store._memory_load())
 
 
