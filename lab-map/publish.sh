@@ -26,7 +26,16 @@ git -C "$CLONE" fetch --depth 1 origin "$SITE_BRANCH"
 git -C "$CLONE" reset --hard "origin/$SITE_BRANCH"   # this clone is ours alone; never edit it by hand
 
 mkdir -p "$CLONE/$SITE_PATH"
-cp "$STATE/index.html" "$CLONE/$SITE_PATH/index.html"
+
+# Ignore a change that is only the timestamp line (commit-triggered runs would otherwise spam the site repo)
+strip() { grep -v 'class="gen"' "$1" 2>/dev/null || true; }
+OLD="$CLONE/$SITE_PATH/index.html"
+if [[ -f "$OLD" ]] && diff -q <(strip "$OLD") <(strip "$STATE/index.html") >/dev/null; then
+  echo "lab-map: no change (timestamp only)"
+  [[ -n "${KUMA_PUSH_URL:-}" ]] && curl -fsS -m 10 "$KUMA_PUSH_URL?status=up&msg=unchanged" >/dev/null || true
+  exit 0
+fi
+cp "$STATE/index.html" "$OLD"
 
 git -C "$CLONE" add "$SITE_PATH/index.html"
 if git -C "$CLONE" diff --cached --quiet; then

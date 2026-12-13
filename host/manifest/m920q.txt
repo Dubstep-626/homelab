@@ -22,3 +22,4 @@ host/m920q/iot/interfaces-iot           /etc/network/interfaces.d/iot           
 # homelab-push.{service,timer} and .git/hooks/post-commit are symlinks into the checkout: they can't drift.
 host/m920q/lab-map.service               /etc/systemd/system/lab-map.service                  0644
 host/m920q/lab-map.timer                 /etc/systemd/system/lab-map.timer                    0644
+host/m920q/lab-map.path                  /etc/systemd/system/lab-map.path                     0644

@@ -5,6 +5,8 @@ After=network-online.target docker.service tailscaled.service
 
 [Service]
 Type=oneshot
+# Batch quick successive commits and let the post-commit push land first
+ExecStartPre=/bin/sleep 90
 User=havok
 Group=havok
 SupplementaryGroups=docker

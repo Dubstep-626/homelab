@@ -1,5 +1,5 @@
 [Unit]
-Description=Weekly lab-map publish (Sunday, after the weekly report)
+Description=Weekly lab-map publish (Sunday, after the weekly report) — catches live-state drift between commits
 
 [Timer]
 OnCalendar=Sun *-*-* 09:30:00

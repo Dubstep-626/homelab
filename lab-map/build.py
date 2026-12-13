@@ -248,6 +248,19 @@ def render(cfg: dict, live: dict | None) -> str:
             items += f'<li><span class="dot sm {state}"></span>{e(s["name"])}{note}</li>'
         stacks += f'<div class="stack"><h4>{e(st["name"])}</h4><ul>{items}</ul></div>'
 
+    # Anything running that lab.toml doesn't list still shows up — the lab moves faster than the inventory.
+    if containers:
+        listed = [(s.get("match") or s["name"]).lower().replace(" ", "")
+                  for st in cfg.get("stack", []) for s in st.get("services", [])]
+        def is_listed(c: str) -> bool:
+            flat = c.lower().replace("-", "").replace("_", "")
+            return any(m in flat or m in c.lower() for m in listed)
+        extra = [c for c in containers if not is_listed(c)]
+        if extra:
+            items = "".join(f'<li><span class="dot sm up"></span>{e(c)}</li>' for c in extra)
+            stacks += (f'<div class="stack auto"><h4>Also running</h4><ul>{items}</ul>'
+                       f'<small>auto-detected · not yet described</small></div>')
+
     # ---- jarvis
     jv = cfg.get("jarvis", {})
     pipe = ""
@@ -299,7 +312,7 @@ def render(cfg: dict, live: dict | None) -> str:
 <nav class="links">{links}</nav>
 <header class="top">
   <div><h1>{e(site["title"])}</h1><p class="muted">{e(site.get("subtitle",""))}</p></div>
-  <div class="gen"><small>Auto-generated weekly</small><b>{e(gen_txt)}</b></div>
+  <div class="gen"><small>Regenerated on every lab commit + weekly</small><b>{e(gen_txt)}</b></div>
 </header>
 <div class="summary">{"".join(summary)}</div>
 
@@ -374,7 +387,7 @@ aside,.main{display:flex;flex-direction:column;gap:18px;min-width:0}
 .dot.sm{width:7px;height:7px;margin:0 7px 1px 0}
 .stacks{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
 .stack{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.stack ul{list-style:none;margin:0;padding:0}
-.stack li{padding:3px 0;font-size:13px}.stack li small{display:inline;margin-left:6px}
+.stack.auto{border-style:dashed}.stack li{padding:3px 0;font-size:13px}.stack li small{display:inline;margin-left:6px}
 .pipe{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;margin:8px 0}
 .step{flex:1;min-width:150px;border:1px solid var(--line);border-radius:10px;padding:10px;background:#10161e}
 .where{font-family:var(--mono);color:var(--violet)!important}.arrow{align-self:center;color:var(--mut)}

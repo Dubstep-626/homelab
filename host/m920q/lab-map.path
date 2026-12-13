@@ -1,0 +1,10 @@
+[Unit]
+Description=Republish lab-map when the homelab repo gets a commit
+
+[Path]
+# The reflog is appended on every commit (and pull/reset) — a reliable "repo changed" signal
+PathChanged=/opt/homelab/homelab-bundle/.git/logs/HEAD
+Unit=lab-map.service
+
+[Install]
+WantedBy=paths.target
