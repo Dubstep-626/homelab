@@ -87,6 +87,7 @@ player.on('error', (e) => log('player error:', e.message));
 let busy = false;
 let armedUntil = 0;
 let lastSpokeEnd = 0;          // when Jarvis finished talking
+let lastSegEnd = 0;            // when the last speech segment closed (SILENCE_MS after his last word); stage timing
 let paused = false;            // "Jarvis, stop listening"
 let enrolling = null;          // { start, added, timer, queue } while learning Mitch's voice
 let voiceProfile = { enrolled: false, samples: 0, ready: false };
@@ -198,17 +199,23 @@ function sentences(text) {
 // a real-time JS encoder (that was the stutter). Returns null on failure so one bad sentence doesn't sink the rest.
 async function toOgg(text) {
   try {
+    const t = Date.now();
     const wav = await synth(text);
-    return await ffmpeg(['-i', 'pipe:0', '-ar', '48000', '-ac', '2', '-c:a', 'libopus', '-b:a', '96k', '-f', 'ogg', 'pipe:1'], wav);
+    const t2 = Date.now();
+    const ogg = await ffmpeg(['-i', 'pipe:0', '-ar', '48000', '-ac', '2', '-c:a', 'libopus', '-b:a', '96k', '-f', 'ogg', 'pipe:1'], wav);
+    ogg.synthMs = t2 - t; ogg.encMs = Date.now() - t2;   // stage timing for the first clip
+    return ogg;
   } catch (e) {
     log(`tts failed for ${JSON.stringify(text.slice(0, 60))}: ${e.message}`);
     return null;
   }
 }
 
-async function playOgg(ogg) {
+async function playOgg(ogg, onPlaying) {
+  const t = Date.now();
   player.play(createAudioResource(Readable.from([ogg]), { inputType: StreamType.OggOpus }));
   await entersState(player, AudioPlayerStatus.Playing, 10_000).catch(() => {});
+  if (onPlaying) onPlaying(Date.now() - t);
   await entersState(player, AudioPlayerStatus.Idle, 180_000).catch(() => {});
 }
 
@@ -227,9 +234,13 @@ function makeSpeaker(lap = {}) {
         playChain = playChain.then(async () => {
           const ogg = await clip;
           if (!ogg) return;
-          if (!played) { lap.tts = Date.now() - ts; lap.audioAt = Date.now(); }   // first audio
+          const first = !played;
+          if (first) {
+            lap.tts = Date.now() - ts; lap.audioAt = Date.now();   // first audio
+            lap.kokoro = ogg.synthMs; lap.opus = ogg.encMs;
+          }
           played += 1;
-          await playOgg(ogg);
+          await playOgg(ogg, first ? (ms) => { lap.play = ms; lap.playingAt = Date.now(); } : null);
         });
       }
     },
@@ -252,6 +263,7 @@ async function say(text, lap = {}) {
 
 // POST /ask and speak the reply, sentence by sentence as the bot streams it. Returns the bot's final object.
 async function askAndSpeak(body, lap, t0) {
+  lap.askAt = Date.now();
   const res = await fetch(`${BOT}/ask`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ ...body, stream: BOT_STREAM }), signal: AbortSignal.timeout(290_000),
@@ -264,7 +276,7 @@ async function askAndSpeak(body, lap, t0) {
       if (!line.trim()) return;
       const msg = JSON.parse(line);
       if (msg.say !== undefined) {
-        if (lap.firstSay === undefined) lap.firstSay = Date.now() - t0 - lap.stt;
+        if (lap.firstSay === undefined) { lap.firstSay = Date.now() - t0 - lap.stt; lap.firstSayAt = Date.now(); }
         sp.push(msg.say);
       } else final = msg;
     };
@@ -432,14 +444,18 @@ async function handleUtterance(pcm) {
   if (level < MIN_RMS) { log(`ignored quiet audio (rms ${level.toFixed(0)} < ${MIN_RMS})`); return; }
   busy = true;
   const t0 = Date.now(); const lap = {};
+  lap.turn = lastSegEnd ? t0 - lastSegEnd : null;   // segment closed -> utterance handled (Smart Turn check)
   try {
     let wav;
     try { wav = await cleanMic(pcm); } catch (e) { log('mic filter failed, sending raw:', e.message); wav = pcmToWav(pcm); }
+    lap.mic = Date.now() - t0;
 
     // STT and speaker check run in parallel
+    const tParallel = Date.now();
+    const timed = (p, k) => p.finally(() => { lap[k] = Date.now() - tParallel; });
     const [heard, spk] = await Promise.all([
-      stt(wav),
-      SPEAKER_GATE && voiceProfile.enrolled ? speaker('/speaker/verify', wav) : Promise.resolve(null),
+      timed(stt(wav), 'sttOnly'),
+      timed(SPEAKER_GATE && voiceProfile.enrolled ? speaker('/speaker/verify', wav) : Promise.resolve(null), 'spk'),
     ]);
     let text = (heard.text || '').trim();
     lap.stt = Date.now() - t0;
@@ -491,14 +507,23 @@ async function handleUtterance(pcm) {
       return;
     }
     armedUntil = 0;
+    const tBrain = Date.now();
     const brain = await fetch(`${BOT}/brain`, { signal: AbortSignal.timeout(10_000) })
       .then((r) => r.json()).catch(() => ({ up: false }));
+    lap.brain = Date.now() - tBrain;
     if (!brain.up) await say('One moment, I need to wake up the X570.');
     // open_mic: no wake word was said, so the bot first checks the words were meant for Jarvis
     const final = await askAndSpeak({ text: ex.cmd, open_mic: !ex.wake, noisy: noisyNow() }, lap, t0);
     if (final.ignored) { log(`ignored: not addressed to Jarvis (${lap.llm} ms check)`); noteForeign(text); return; }   // room conversation counts as noise too
     log(`timing: stt ${lap.stt}ms | first sentence from bot ${lap.firstSay ?? '-'}ms | bot done ${lap.llm}ms | ` +
       `total-to-voice ${lap.audioAt ? lap.audioAt - t0 : '-'}ms (+${SILENCE_MS}ms silence wait)`);
+    // Per-stage breakdown, from the moment the last segment closed to Discord starting playback.
+    const v = (x) => (x === undefined || x === null ? '-' : `${x}`);
+    const queued = lap.audioAt && lap.firstSayAt ? lap.audioAt - lap.firstSayAt - (lap.kokoro || 0) - (lap.opus || 0) : null;
+    log(`stages: silence ${SILENCE_MS} | turn ${v(lap.turn)} | mic ${v(lap.mic)} | stt ${v(lap.sttOnly)} (spk ${v(lap.spk)}) | ` +
+      `brain ${v(lap.brain)} | bot-first ${lap.firstSayAt ? lap.firstSayAt - lap.askAt : '-'} | kokoro ${v(lap.kokoro)} | ` +
+      `opus ${v(lap.opus)} | wait ${v(queued)} | play-start ${v(lap.play)} | ` +
+      `TOTAL seg->playing ${lap.playingAt ? lap.playingAt - (t0 - (lap.turn || 0)) : "-"} ms`);
   } catch (e) {
     log('utterance failed:', e.message);
     await say('Apologies, sir, something went wrong on my end.').catch(() => {});
@@ -538,6 +563,7 @@ function finishTurn(why) {
 }
 
 async function segmentEnded(pcm) {
+  lastSegEnd = Date.now();
   if (!SMART_TURN || enrolling || busy) { handleUtterance(pcm); return; }
   clearTimeout(turnTimer); turnTimer = null;
   turnBuf.push(pcm);
