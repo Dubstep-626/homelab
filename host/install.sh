@@ -10,7 +10,9 @@
 # m920q -> m920q, deus-vult -> x570, pve -> pve, a UGOS box (/volume1) -> nas.
 # Source of truth:
 #   run from a checkout (host/install.sh)            -> that checkout's files (apply right after a commit)
-#   run as the installed copy (/usr/local/sbin/homelab-install) -> GitHub main, no checkout needed
+#   run as the installed copy (/usr/local/sbin/homelab-install) -> GitHub main, no checkout needed;
+#     main is resolved to its commit SHA first (GitHub API), so every file comes from that one commit and a
+#     fresh push is never hidden by raw.githubusercontent.com's ~5 min cache. HOMELAB_RAW=<url> overrides.
 # The installed copy is what lab-agent's VERIFY_CMDS runs, so drift shows up in the weekly report.
 # apply never restarts anything; it daemon-reloads / reapplies sysctl and lists units you may want to restart.
 set -uo pipefail
@@ -33,7 +35,25 @@ if [ -d "$here/../.git" ] && [ -f "$here/manifest/$host.txt" ]; then
   root=$(cd "$here/.." && pwd); from="checkout $root ($(git -C "$root" log --oneline -1 2>/dev/null | cut -c1-50))"
   fetch() { cat "$root/$1"; }
 else
-  root=""; from="GitHub main"
+  root=""
+  if [ -n "${HOMELAB_RAW:-}" ]; then
+    from="$RAW (HOMELAB_RAW)"
+  else
+    api=https://api.github.com/repos/Dubstep-626/homelab/commits/main
+    if command -v curl >/dev/null; then
+      sha=$(curl -fsSL --max-time 10 -H 'Accept: application/vnd.github.sha' "$api" 2>/dev/null)
+    else
+      sha=$(wget -qO- --timeout=10 --header='Accept: application/vnd.github.sha' "$api" 2>/dev/null)
+    fi
+    if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+      RAW=https://raw.githubusercontent.com/Dubstep-626/homelab/$sha
+      from="GitHub main @ ${sha:0:7}"
+    else
+      echo "warning: couldn't resolve main to a commit (GitHub API down or rate-limited); using raw main," \
+           "which can lag a fresh push by ~5 min" >&2
+      from="GitHub main (unpinned)"
+    fi
+  fi
   fetch() {
     if command -v curl >/dev/null; then curl -fsSL --max-time 20 "$RAW/$1"
     else wget -qO- --timeout=20 "$RAW/$1"; fi
