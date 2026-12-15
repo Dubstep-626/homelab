@@ -11,6 +11,14 @@
     { "matchManagers": ["dockerfile"], "groupName": "Dockerfile base images" },
     { "matchManagers": ["pip_requirements"], "groupName": "python deps" },
     { "matchManagers": ["npm"], "groupName": "jarvis-voice npm" },
-    { "matchUpdateTypes": ["major"], "dependencyDashboardApproval": true }
+    { "matchUpdateTypes": ["major"], "dependencyDashboardApproval": true },
+    {
+      "description": "Runtime bumps (python 3.12->3.x, cuda 12.4->12.x, node) behave like majors: approve and test one at a time",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["python", "nvidia/cuda", "node"],
+      "matchUpdateTypes": ["minor", "major"],
+      "groupName": "runtime base images",
+      "dependencyDashboardApproval": true
+    }
   ]
 }
