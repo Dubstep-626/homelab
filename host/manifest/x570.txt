@@ -14,4 +14,5 @@ host/x570/files/etc/systemd/system/ollama-warm.service       /etc/systemd/system
 host/x570/files/etc/systemd/system/liquidctl-textfile.service /etc/systemd/system/liquidctl-textfile.service   0644
 host/x570/files/etc/systemd/system/liquidctl-textfile.timer  /etc/systemd/system/liquidctl-textfile.timer      0644
 host/x570/files/etc/systemd/system/ollama.service.d/zz-gpu.conf /etc/systemd/system/ollama.service.d/zz-gpu.conf 0644
+host/x570/files/etc/systemd/system/ollama.service.d/zz-kv.conf /etc/systemd/system/ollama.service.d/zz-kv.conf 0644
 host/x570/files/etc/systemd/system/ollama.service.d/override.conf /etc/systemd/system/ollama.service.d/override.conf 0644
