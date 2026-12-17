@@ -107,7 +107,10 @@ async def build_state() -> str:
 
 def build_messages(channel_id: int, user_text: str, state: str, extra_system: str = "") -> list:
     """System prompt (+ tools) stays byte-identical between turns so Ollama reuses its cached prefix;
-    the changing STATE rides at the top of Mitch's message instead."""
-    system = SYSTEM + f"\n\nTime zone: {TZ}." + ("\n\n" + extra_system if extra_system else "")
+    the changing STATE rides at the top of Mitch's message instead. extra_system (the voice note) also rides
+    in the user message: appended to the system prompt it made voice turns miss the prefix that warm.py
+    keeps cached, so the latency-critical path re-read the prompt every time."""
+    system = SYSTEM + f"\n\nTime zone: {TZ}."
+    note = f"NOTE: {extra_system}\n\n" if extra_system else ""
     return [{"role": "system", "content": system}, *memory_store.hist_messages(channel_id),
-            {"role": "user", "content": f"{state}\n\nMitch says: {user_text}"}]
+            {"role": "user", "content": f"{state}\n\n{note}Mitch says: {user_text}"}]

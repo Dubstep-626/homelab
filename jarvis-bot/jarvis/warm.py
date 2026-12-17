@@ -6,6 +6,9 @@ lazy CUDA init, an evicted prompt prefix).
   num_predict 1, so its slot keeps that prefix cached.
 - Kokoro synthesizes one word; STT transcribes half a second of silence.
 - Never wakes vult, never touches watchers.last_activity, so lab-report's idle auto-shutdown still works.
+- Warm on wake: readiness is checked every KEEP_WARM_POLL seconds, and the first time vult is ready again
+  (after a boot, a wake, a Windows session or an Ollama restart) it warms at once instead of up to
+  KEEP_WARM_SECS later, so the first question after a wake doesn't pay the cold prompt read (~2.5 s).
 KEEP_WARM_SECS=0 turns it off.
 """
 import asyncio
@@ -19,6 +22,7 @@ from .prompts import SYSTEM
 
 VULT = os.getenv("VULT_IP", "192.168.0.24")
 SECS = float(os.getenv("KEEP_WARM_SECS", "240"))
+POLL = float(os.getenv("KEEP_WARM_POLL", "15"))        # readiness check interval; cheap when vult is off
 VOICE = os.getenv("KOKORO_VOICE", "bm_lewis")
 
 
@@ -69,12 +73,19 @@ async def _stt() -> bool:
         return r.status == 200
 
 
-async def warm_once() -> str | None:
+async def ready() -> bool:
+    """vult up in Fedora with Ollama answering. Uses the background STATE snapshot first, so polling
+    while vult is off or gaming costs nothing; brain_override covers a wake control-api hasn't seen yet."""
+    loop = asyncio.get_running_loop()
     parts = lab_state._state_cache.get("parts")
-    p = (parts[0] if parts else None) or {}
-    if p.get("x570") != "Up" or await lab_actions.gaming_mode():
-        return None                      # vult off or in Windows: never wake it just to keep it warm
-    if not await lab_actions.ollama_up():
+    p = lab_state.brain_override((parts[0] if parts else None) or {}, loop.time())
+    if p.get("x570") != "Up" or (parts and parts[3]):
+        return False                     # vult off or in Windows: never wake it just to keep it warm
+    return await lab_actions.ollama_up()  # in Windows Ollama is down too, so a stale gaming flag can't slip through
+
+
+async def warm_once() -> str | None:
+    if not await ready():
         return None
     res = await asyncio.gather(_timed("ollama", _ollama()), _timed("kokoro", _kokoro()), _timed("stt", _stt()))
     return ", ".join(res)
@@ -85,11 +96,20 @@ async def warm_loop():
         log.info("keep-warm disabled (KEEP_WARM_SECS=0)")
         return
     await asyncio.sleep(90)              # let STATE fill in after a restart
+    loop = asyncio.get_running_loop()
+    was_ready, last = False, float("-inf")
     while True:
         try:
-            out = await warm_once()
-            if out:
-                log.info("keep-warm: %s", out)
+            is_ready = await ready()
+            due = loop.time() - last >= SECS
+            if is_ready and (not was_ready or due):
+                res = await asyncio.gather(_timed("ollama", _ollama()), _timed("kokoro", _kokoro()), _timed("stt", _stt()))
+                last = loop.time()
+                log.info("keep-warm%s: %s", "" if was_ready else " (vult ready, warming on wake)", ", ".join(res))
+            elif was_ready and not is_ready:
+                log.info("keep-warm: vult not ready (off, gaming or Ollama down); next warm-up fires when it's back")
+            was_ready = is_ready
         except Exception as e:
             log.warning("keep-warm failed: %s", e)
-        await asyncio.sleep(SECS)
+            was_ready = False            # retry the warm-up on the next poll
+        await asyncio.sleep(POLL)
