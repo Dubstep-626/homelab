@@ -1,0 +1,8 @@
+# torch comes from the CUDA wheel index in Dockerfile.gpu (cu126 build: runs on any driver vult's
+# akmod-nvidia ships; 2.16.0 exists only as cu132, which needs a CUDA 13.2 driver).
+# The model itself is pinned by RERANK_REVISION in rerank.py.
+aiohttp==3.14.5
+transformers==5.27.1
+tokenizers==0.23.3      # transformers 5.27 needs <0.24
+huggingface-hub==2.8.0
+safetensors==0.8.0
