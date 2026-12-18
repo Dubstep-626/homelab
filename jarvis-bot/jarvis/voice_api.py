@@ -54,7 +54,9 @@ async def api_ask(req):
 
     async def say(sentence):
         await resp.write((json.dumps({"say": sentence}) + "\n").encode())
-    final = await _voice_turn(data, say)
+    # the long-tool ack rides the same {"say"} lines (jarvis-voice speaks them as they come), but goes in
+    # through on_ack so it is never counted as part of the reply
+    final = await _voice_turn(data, say, on_ack=say)
     try:
         await resp.write((json.dumps(final) + "\n").encode())
         await resp.write_eof()
@@ -73,7 +75,7 @@ def _rest(reply: str, spoken: str) -> str:
     return reply
 
 
-async def _voice_turn(data: dict, on_sentence) -> dict:
+async def _voice_turn(data: dict, on_sentence, on_ack=None) -> dict:
     text = str(data.get("text", "")).strip()
     if not text:
         return {"reply": "", "rest": ""}
@@ -99,7 +101,7 @@ async def _voice_turn(data: dict, on_sentence) -> dict:
         # check (agent.pass_gate), and a "no" cancels the turn before anything visible happens.
         gate = asyncio.ensure_future(addressed_to_jarvis(text, noisy=bool(data.get("noisy")))) if open_mic else None
         task = asyncio.create_task(agent.ask(CHANNEL_ID, text, extra_system=VOICE_NOTE, on_sentence=on_sentence,
-                                             meta=meta, gate=gate))
+                                             meta=meta, gate=gate, on_ack=on_ack))
         try:
             if gate is not None and not await gate:
                 task.cancel()

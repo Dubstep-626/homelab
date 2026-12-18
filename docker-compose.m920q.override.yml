@@ -38,6 +38,7 @@ services:
       - TZ=America/Chicago
       - VOICE_FOLLOWUP_S=0
       - N8N_HOOK_TOKEN=${N8N_HOOK_TOKEN}
+      - JARVIS_TOOL_ACK=${JARVIS_TOOL_ACK:-0}  # 1 = voice "one moment"
     volumes:
       - jarvis-bot-data:/data
     networks:

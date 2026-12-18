@@ -6,7 +6,7 @@ import os
 import re
 
 from .config import ACTIONS, MODEL, OLLAMA, T, TZ, log
-from . import guards, lab_actions, lab_state, memory_store, mining, net, registry, routing
+from . import ack, guards, lab_actions, lab_state, memory_store, mining, net, registry, routing
 
 # replies that claim a state change; only allowed when a tool actually ran
 DONE_CLAIM_RX = re.compile(r"\b(i(?:'ve| have)? (?:noted|saved|remembered|recorded|logged|updated|changed|set|scheduled|turned (?:on|off)|disabled|enabled)|(?:noted|logged) your|i(?:'ll| will) (?:remember|keep that in mind))\b", re.I)
@@ -150,9 +150,11 @@ async def _chat_streamed(payload: dict, ss: SentenceStream) -> dict:
 
 
 async def ask(channel_id: int, user_text: str, extra_system: str = "", on_sentence=None, meta: dict | None = None,
-              gate=None) -> str:
+              gate=None, on_ack=None) -> str:
     """on_sentence (async, optional): called with each sentence as it streams on a plain-text final round.
-    meta (optional dict): gets "spoken", the text already handed to on_sentence."""
+    meta (optional dict): gets "spoken", the text already handed to on_sentence.
+    on_ack (async, optional): called at most once with a canned "one moment" line when a tool round runs long
+    (see ack.py; off unless JARVIS_TOOL_ACK=1). Never part of the reply or of "spoken"."""
     meta = {} if meta is None else meta
     meta["spoken"] = ""
     quick = await guards.shortcut(user_text, channel_id)
@@ -164,7 +166,7 @@ async def ask(channel_id: int, user_text: str, extra_system: str = "", on_senten
           "source": meta.get("source", "text"), "events": [], "tools_used": [], "called": set()}
     reply, skip_log = None, False
     try:
-        reply = await _ask(channel_id, user_text, extra_system, tm, on_sentence)
+        reply = await _ask(channel_id, user_text, extra_system, tm, on_sentence, on_ack)
         return reply
     except (NotAddressed, asyncio.CancelledError):
         skip_log = True                     # open mic said "not for Jarvis": not an exchange
@@ -173,6 +175,7 @@ async def ask(channel_id: int, user_text: str, extra_system: str = "", on_senten
         tm["events"].append(f"exception: {type(e).__name__}")
         raise
     finally:
+        ack.disarm(tm)
         meta["spoken"] = " ".join(tm["spoken"])
         if not skip_log:
             mining.record(channel_id, user_text, reply, tm, loop.time() - tm["start"])
@@ -182,7 +185,7 @@ async def ask(channel_id: int, user_text: str, extra_system: str = "", on_senten
                  loop.time() - tm["start"], first)
 
 
-async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict, on_sentence=None) -> str:
+async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict, on_sentence=None, on_ack=None) -> str:
     loop = asyncio.get_running_loop()
     hist = memory_store.history[channel_id]
     t0 = loop.time()
@@ -307,6 +310,7 @@ async def _ask(channel_id: int, user_text: str, extra_system: str, tm: dict, on_
             return reply
         msgs.append(msg)
         await pass_gate(tm)
+        ack.arm(on_ack, tm, [c.get("function", {}).get("name") or "?" for c in calls], loop)
         for c in calls:
             fn = c.get("function", {})
             args = fn.get("arguments") or {}
@@ -353,6 +357,7 @@ def _stream_plan(on_sentence, think, nudged, msgs, called, user_text, channel_id
 
     async def emit(sentence):
         await pass_gate(tm)
+        ack.disarm(tm)                      # the reply itself is starting: no "one moment" over it
         if tm["first_say"] is None:
             tm["first_say"] = loop.time() - tm["start"]
         await on_sentence(sentence)
