@@ -51,9 +51,21 @@ pin() {   # serial = / busport = line for one UPS (serial preferred)
 
 ups1=$(need NUT_UPS_NAME)
 mon_user=$(need NUT_MON_USER); mon_pass=$(need NUT_MON_PASSWORD)
-sl_pin=$(pin NUT_SL700 "$(opt NUT_SL700_SERIAL)" "$(opt NUT_SL700_BUSPORT)")
 cp_serial=$(opt NUT_CP1500_SERIAL); cp_busport=$(opt NUT_CP1500_BUSPORT)
 cp=0; [ -n "$cp_serial$cp_busport" ] && cp=1
+sl_serial=$(opt NUT_SL700_SERIAL); sl_busport=$(opt NUT_SL700_BUSPORT)
+# The SL700U powers the NAS, M920q and T430: never render a section that could stop its driver.
+# Alone on the bus it needs no pin (port = auto finds it, as today); next to the CP1500 it must be pinned,
+# so with cp1500 configured and no SL700U pin, stop before writing anything.
+if [ -n "$sl_serial$sl_busport" ]; then
+  sl_pin=$(pin NUT_SL700 "$sl_serial" "$sl_busport")
+elif [ "$cp" = 1 ]; then
+  echo "error: NUT_CP1500_* is set but NUT_SL700_SERIAL (or _BUSPORT) is empty/CHANGE_ME: with two" \
+       "identical-ID UPSes the SL700U must be pinned. Nothing written." >&2
+  exit 1
+else
+  sl_pin=""
+fi
 if [ "$cp" = 1 ]; then
   cp_pin=$(pin NUT_CP1500 "$cp_serial" "$cp_busport")
   vult_user=$(need NUT_VULT_USER); vult_pass=$(need NUT_VULT_PASSWORD)
@@ -67,8 +79,8 @@ ups_conf() {
 	port = auto
 	vendorid = 0764
 	desc = "CyberPower SL700U (NAS, M920q, T430, switches)"
-$sl_pin
 EOF
+  [ -n "$sl_pin" ] && printf '%s\n' "$sl_pin"
   [ "$cp" = 1 ] && cat <<EOF
 
 [cp1500]
@@ -152,12 +164,26 @@ if [ "$print" = 1 ]; then
 fi
 
 [ "$(id -u)" = 0 ] || { echo "run with sudo (the rendered files hold passwords and are root-only)" >&2; exit 2; }
+# All-or-nothing: render every file into a temp dir first, then swap them in. Prints "unchanged" or
+# "changed" (deploy.sh restarts nut-server on "changed", since a bind-mounted file change alone doesn't).
 umask 077
 mkdir -p nut-server/local
-for f in ups.conf upsd.conf upsd.users upsmon.conf; do
-  "${f//./_}" > "nut-server/local/$f.new"
-  mv "nut-server/local/$f.new" "nut-server/local/$f"
-done
 chmod 700 nut-server/local
-echo "wrote nut-server/local/ (UPSes: $ups1$([ "$cp" = 1 ] && echo ", cp1500"))."
-echo "apply: sudo docker compose up -d --force-recreate nut-server"
+tmp=$(mktemp -d nut-server/.render.XXXXXX); trap 'rm -rf "$tmp"' EXIT
+for f in ups.conf upsd.conf upsd.users upsmon.conf; do
+  "${f//./_}" > "$tmp/$f"
+  [ -s "$tmp/$f" ] || { echo "error: rendered $f is empty; nothing written" >&2; exit 1; }
+done
+changed=0
+for f in ups.conf upsd.conf upsd.users upsmon.conf; do
+  cmp -s "$tmp/$f" "nut-server/local/$f" || changed=1
+done
+if [ "$changed" = 0 ]; then
+  echo "nut-server/local/ unchanged (UPSes: $ups1$([ "$cp" = 1 ] && echo ", cp1500"))"
+  exit 0
+fi
+for f in ups.conf upsd.conf upsd.users upsmon.conf; do
+  mv -f "$tmp/$f" "nut-server/local/$f"
+done
+echo "nut-server/local/ changed (UPSes: $ups1$([ "$cp" = 1 ] && echo ", cp1500"))"
+echo "apply: sudo docker compose up -d --force-recreate nut-server   (deploy.sh does this for you)"
