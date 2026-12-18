@@ -16,3 +16,4 @@ host/x570/files/etc/systemd/system/liquidctl-textfile.timer  /etc/systemd/system
 host/x570/files/etc/systemd/system/ollama.service.d/zz-gpu.conf /etc/systemd/system/ollama.service.d/zz-gpu.conf 0644
 host/x570/files/etc/systemd/system/ollama.service.d/zz-kv.conf /etc/systemd/system/ollama.service.d/zz-kv.conf 0644
 host/x570/files/etc/systemd/system/ollama.service.d/override.conf /etc/systemd/system/ollama.service.d/override.conf 0644
+host/x570/files/etc/ups/nut.conf                             /etc/ups/nut.conf                                 0644

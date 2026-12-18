@@ -1,0 +1,12 @@
+# /etc/ups/upsmon.conf on vult (deus-vult), root:nut mode 640. NOT in the manifest: it holds a password.
+# Fill in NUT_VULT_USER / NUT_VULT_PASSWORD from the NAS .env (the upsd account render-config.sh writes).
+# NUT secondary of the NAS's nut-server for the CP1500 only. Shuts vult down when cp1500 reports
+# on battery + low battery (OB LB), or on a forced shutdown (FSD) from the server.
+MONITOR cp1500@192.168.0.172 1 <NUT_VULT_USER> <NUT_VULT_PASSWORD> secondary
+MINSUPPLIES 1
+SHUTDOWNCMD "/sbin/shutdown -h +0"
+POLLFREQ 5
+POLLFREQALERT 5
+HOSTSYNC 15
+DEADTIME 15
+FINALDELAY 5
