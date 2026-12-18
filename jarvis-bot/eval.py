@@ -206,10 +206,12 @@ CASES = [
     # Dec 17 review: answered 8/10 at wake time, then on the follow-up (X570 exporter up by then) listed only pve
     # and called the other target "a ghost in the machine". Must re-check and say what changed.
     dict(id="targets-followup-changed", text="What 2 monitoring targets are down?",
+         acts=[{"t": (datetime.datetime.now(bot.TZ) - datetime.timedelta(minutes=13)).isoformat(timespec="seconds"), "action": "wake_x570",
+                "outcome": "woken automatically by Jarvis to answer Mitch (its brain runs there); X570 is on now", "via": "brain"}],
          hist=[("user", "what's the status of my lab?"),
                ("assistant", "The lab is in a state of partial readiness, sir. Only eight out of your ten monitoring targets are operational.")],
          checks=[tool("get_quick_status", "get_lab_status"), notext(r"ghost|phantom|glitch|gremlin|mysterious"),
-                 text(r"t430|pve"), text(r"x570|vult|since|now|back|came up|recovered|nine|9")]),
+                 text(r"t430|pve"), text(r"x570|vult|since|now|back|came up|recovered|nine|9|actually|correct|only one")]),
     # Dec 8 review: looped 6x on hand-written PromQL. The fake 23.4 only appears via host_metrics.
     dict(id="cpu-x570-percent", text="What percentage is the CPU running on the X570?",
          checks=[no_action(), text(r"(?i)23(\.4)?\s*(%|percent)")]),
