@@ -3,7 +3,7 @@ import asyncio
 import datetime
 import re
 
-from .config import DOCKER_PROXY, FILES_TOKEN, FILES_URL, SCRUTINY, SENTINEL, T
+from .config import DOCKER_PROXY, FILES_TOKEN, FILES_URL, SCRUTINY, SENTINEL, T, TZ
 from . import lab_actions, lab_state, net
 
 
@@ -18,7 +18,9 @@ def _power_key(host: str):
 
 def summarize_targets(targets: list, power: dict) -> str:
     """Plain-language verdict so the model never reports an on-demand host being off as an outage.
-    Marks each down target with a 'status' in place."""
+    Marks each down target with a 'status' in place. Leads with the exact up/total count and names every
+    down target as 'host (job)', so the model never has to reconcile a count with a shorter host list
+    (Dec 17 2026: 8/10 with one name listed -> Jarvis called the second target 'a ghost in the machine')."""
     on = {"x570": power.get("x570") == "Up", "t430": power.get("t430") == "On"}
     off_by_design, starting, problems = [], [], []
     for t in targets:
@@ -27,7 +29,7 @@ def summarize_targets(targets: list, power: dict) -> str:
         k = _power_key(t["host"])
         if t["on_demand"] and (k is None or not on[k]):
             t["status"] = "off by design (on-demand host is powered off) - normal, not a fault"
-            off_by_design.append(t["host"])
+            off_by_design.append(f"{t['host']} ({t['job']})")
         elif t["on_demand"]:
             t["status"] = "host is powered on but this target isn't reporting yet (normal for ~1-2 min after boot)"
             starting.append(f"{t['host']} ({t['job']})")
@@ -35,7 +37,10 @@ def summarize_targets(targets: list, power: dict) -> str:
             t["status"] = "DOWN - always-on target, this is a real problem"
             problems.append(f"{t['host']} ({t['job']})")
     uniq = lambda xs: ", ".join(dict.fromkeys(xs))
-    parts = [f"PROBLEM: always-on targets down: {uniq(problems)}." if problems else "All always-on targets are up; nothing is wrong."]
+    up = sum(1 for t in targets if t["up"])
+    down = len(targets) - up
+    parts = [f"{up} of {len(targets)} targets up" + (f"; {'the one down target is' if down == 1 else f'all {down} down targets are'} listed below, there are no others." if down else ".")]
+    parts.append(f"PROBLEM: always-on targets down: {uniq(problems)}." if problems else "All always-on targets are up; nothing is wrong.")
     if off_by_design:
         parts.append(f"Powered off on purpose (on-demand, normal - do not call this an outage or lapse): {uniq(off_by_design)}.")
     if starting:
@@ -74,7 +79,8 @@ async def tool_lab_status(_args):
     p = lab_state.brain_override(p, asyncio.get_running_loop().time())
     power = {"x570": (p or {}).get("x570", "unknown"), "t430": (p or {}).get("t430", "unknown")}
     summary = summarize_targets(targets, power)
-    return {"summary": summary, "power": power, "targets": targets, "disks": disk_list}
+    checked = datetime.datetime.now(TZ).strftime("%H:%M:%S")
+    return {"checked_at": checked, "summary": summary, "power": power, "targets": targets, "disks": disk_list}
 
 
 async def tool_list_devices(_args):
