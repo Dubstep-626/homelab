@@ -38,6 +38,10 @@ services:
     restart: unless-stopped
     environment:
       - OLLAMA_URL=http://192.168.0.24:11434
+      # bge-reranker-v2-m3 on vult's 4070 Super (host/x570/rerank-run.sh): top 10 in, best 3 out.
+      # Down/slow/vult off -> old ranking, retried after RERANK_BACKOFF s. Empty RERANK_URL = off.
+      - RERANK_URL=http://192.168.0.24:8011
+      - RERANK_TIMEOUT=2.5
     volumes:
       - ./:/repo:ro
       - /opt/homelab/jarvis-rag:/data

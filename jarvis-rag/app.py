@@ -4,6 +4,12 @@ Walks the repo (mounted read-only at /repo), chunks docs/configs/scripts, embeds
 nomic-embed-text on vult's Ollama, and serves /search. Re-indexes every 15 min, re-embedding
 only files whose hash changed. If vult/Ollama is off, /search falls back to keyword scoring,
 so Jarvis still gets an answer without waking vult.
+
+Reranking (RERANK_URL set, the default): the first stage keeps RERANK_CANDIDATES chunks (10) and sends
+them to jarvis-rerank (bge-reranker-v2-m3 on vult's 4070 Super, host/x570/rerank-run.sh), and /search
+returns its best RERANK_TOP_N (3). If the service is down, errors, or takes longer than RERANK_TIMEOUT,
+/search returns exactly the old first-stage ranking, and reranking is skipped for RERANK_BACKOFF seconds
+so a powered-off vult doesn't cost every search a timeout. RERANK_URL= (empty) turns it off.
 """
 import asyncio, hashlib, json, logging, math, os, re, time
 from pathlib import Path
@@ -15,10 +21,15 @@ OLLAMA = os.getenv("OLLAMA_URL", "http://192.168.0.24:11434")
 MODEL = os.getenv("EMBED_MODEL", "nomic-embed-text")
 INTERVAL = int(os.getenv("REINDEX_SECONDS", "900"))
 INDEX = DATA / "index.json"
+RERANK_URL = os.getenv("RERANK_URL", "http://192.168.0.24:8011").rstrip("/")
+RERANK_CANDIDATES = int(os.getenv("RERANK_CANDIDATES", "10"))
+RERANK_TOP_N = int(os.getenv("RERANK_TOP_N", "3"))
+RERANK_TIMEOUT = float(os.getenv("RERANK_TIMEOUT", "2.5"))   # whole request; GPU answers in well under 0.5 s
+RERANK_BACKOFF = int(os.getenv("RERANK_BACKOFF", "60"))      # after a failure, skip reranking this long
 
 EXTS = {".md", ".yaml", ".yml", ".sh", ".py", ".conf", ".toml", ".service", ".timer", ".txt", ".ini"}
 SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv", "logs", "data"}
-SKIP_FILE = re.compile(r"(^\.env)|(\.bak$)|(\.pre-.*\.bak$)|secret|\.key$|\.pem$|id_ed25519|id_rsa", re.I)
+SKIP_FILE = re.compile(r"(^\.env)|(\.bak$)|(\.pre-.*\.bak$)|secret|\.key$|\.pem$|id_ed25519|id_rsa|^smoke_rerank\.py$", re.I)  # smoke test: fake queries, not docs
 REDACT = re.compile(r"(?i)\b([\w-]*(token|password|passwd|secret|api[_-]?key|webhook)[\w-]*)(\s*[:=]\s*)(\"?)[^\s\"']{6,}")
 MAX_BYTES = 200_000
 CHUNK_LINES, OVERLAP, MAX_CHARS = 40, 8, 1800
@@ -27,6 +38,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("jarvis-rag")
 state = {"files": {}, "last_index": None, "last_error": None}
 lock = asyncio.Lock()
+rr = {"status": "off" if not RERANK_URL else "unknown", "last_ms": None, "last_error": None, "skip_until": 0.0}
 
 
 def redact(text):
@@ -157,6 +169,23 @@ def keyword_scores(q, chunks):
     return out
 
 
+async def rerank(q, texts):
+    """Scores from jarvis-rerank, aligned with texts. Raises on any failure (caller falls back)."""
+    t0 = time.monotonic()
+    timeout = ClientTimeout(total=RERANK_TIMEOUT, sock_connect=min(1.0, RERANK_TIMEOUT))
+    async with ClientSession(timeout=timeout) as s:
+        async with s.post(f"{RERANK_URL}/rerank", json={"query": q, "documents": texts}) as r:
+            r.raise_for_status()
+            res = (await r.json())["results"]
+    scores = [None] * len(texts)
+    for x in res:
+        scores[int(x["index"])] = float(x["score"])
+    if any(v is None for v in scores):
+        raise ValueError(f"reranker returned {len(res)} scores for {len(texts)} documents")
+    rr.update(status="ok", last_ms=round((time.monotonic() - t0) * 1000), last_error=None)
+    return scores
+
+
 async def search(request):
     q = request.query.get("q", "").strip()
     k = min(int(request.query.get("k", 5)), 10)
@@ -175,9 +204,22 @@ async def search(request):
         mode = "semantic"
     except Exception as e:
         log.info("embed unavailable, keyword fallback: %r", e)
-    ranked = sorted(zip(scores, flat), key=lambda x: x[0], reverse=True)[:k]
+    use_rerank = bool(RERANK_URL) and time.monotonic() >= rr["skip_until"]
+    pool = max(k, RERANK_CANDIDATES) if use_rerank else k
+    ranked = [x for x in sorted(zip(scores, flat), key=lambda x: x[0], reverse=True)[:pool] if x[0] > 0]
+    if use_rerank and len(ranked) > 1:
+        try:
+            rs = await rerank(q, [c["text"] for _, (_, c) in ranked])
+            ranked = sorted(zip(rs, (pc for _, pc in ranked)), key=lambda x: x[0], reverse=True)
+            ranked = ranked[:min(k, RERANK_TOP_N)]
+            mode += "+rerank"
+        except Exception as e:  # vult off, service down or slow: old first-stage ranking
+            err = repr(e) if str(e) else type(e).__name__
+            rr.update(status="down", last_error=err, skip_until=time.monotonic() + RERANK_BACKOFF)
+            log.info("rerank unavailable (%s), first-stage ranking for %ds", err, RERANK_BACKOFF)
+    ranked = ranked[:k]
     results = [{"path": p, "lines": f"{c['start']}-{c['end']}", "score": round(sc, 3),
-                "text": c["text"].split("\n", 1)[1][:1200]} for sc, (p, c) in ranked if sc > 0]
+                "text": c["text"].split("\n", 1)[1][:1200]} for sc, (p, c) in ranked]
     return web.json_response({"mode": mode, "results": results})
 
 
@@ -185,7 +227,10 @@ async def health(_):
     n = sum(len(f["chunks"]) for f in state["files"].values())
     e = sum(1 for f in state["files"].values() for c in f["chunks"] if c.get("vec"))
     return web.json_response({"ok": True, "files": len(state["files"]), "chunks": n, "embedded": e,
-                              "last_index": state["last_index"], "last_error": state["last_error"]})
+                              "last_index": state["last_index"], "last_error": state["last_error"],
+                              "rerank": {"url": RERANK_URL or None, "status": rr["status"], "last_ms": rr["last_ms"],
+                                         "last_error": rr["last_error"],
+                                         "retry_in": max(0, round(rr["skip_until"] - time.monotonic()))}})
 
 
 async def do_reindex(_):
