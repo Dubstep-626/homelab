@@ -105,20 +105,20 @@ groups:
         for: 30s
         labels: {severity: critical}
         annotations:
-          summary: "UPS on battery ({{ with query \"network_ups_tools_battery_runtime\" }}{{ . | first | value | printf \"%.0f\" }}{{ end }} s runtime left)"
+          summary: "UPS {{ $labels.ups }} on battery ({{ with printf \"network_ups_tools_battery_runtime{ups=%q}\" $labels.ups | query }}{{ . | first | value | printf \"%.0f\" }}{{ end }} s runtime left)"
 
       - alert: UpsLowBattery
         expr: network_ups_tools_ups_status{flag="LB"} == 1
         labels: {severity: critical}
         annotations:
-          summary: "UPS reports LOW BATTERY - NUT shutdown imminent"
+          summary: "UPS {{ $labels.ups }} reports LOW BATTERY - NUT shutdown imminent ({{ if eq $labels.ups \"cyberpower\" }}NAS, M920q, T430{{ else }}vult and its loads{{ end }})"
 
       - alert: UpsChargeLowOnLine
-        expr: network_ups_tools_battery_charge < 80 and on () network_ups_tools_ups_status{flag="OL"} == 1
+        expr: network_ups_tools_battery_charge < 80 and on (ups) network_ups_tools_ups_status{flag="OL"} == 1
         for: 2h
         labels: {severity: warning}
         annotations:
-          summary: "UPS battery only {{ $value }}% after 2 h on line power (battery aging?)"
+          summary: "UPS {{ $labels.ups }} battery only {{ $value }}% after 2 h on line power (battery aging?)"
 
   - name: monitoring
     rules:
@@ -127,4 +127,4 @@ groups:
         for: 10m
         labels: {severity: warning}
         annotations:
-          summary: "{{ $labels.job }} ({{ $labels.instance }}) not scraped for 10 min"
+          summary: "{{ $labels.job }} ({{ $labels.instance }}{{ with $labels.ups }}, ups {{ . }}{{ end }}) not scraped for 10 min"

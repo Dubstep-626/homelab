@@ -359,13 +359,22 @@ async def c_targets():
     return [f'{r["metric"].get("job")} ({r["metric"].get("instance")})' for r in await prom("up == 0")]
 
 
+POWER_UPS = "cyberpower"      # SL700U: NAS, M920q, T430 (the UPS the update after-check gates on)
+UPS_NAMES = {"cyberpower": "SL700U", "cp1500": "CP1500"}
+
+
 async def c_ups():
+    """{ups label: {status, charge, load, runtime, ob_events, ob_max}}, one entry per UPS Prometheus scrapes."""
     q = {"status": 'network_ups_tools_ups_status{flag="OL"}', "charge": "network_ups_tools_battery_charge",
          "load": "network_ups_tools_ups_load", "runtime": "network_ups_tools_battery_runtime",
          "ob_events": 'changes(network_ups_tools_ups_status{flag="OB"}[7d]) / 2',
          "ob_max": 'max_over_time(network_ups_tools_ups_status{flag="OB"}[7d])'}
     res = await asyncio.gather(*(prom(v) for v in q.values()))
-    return {k: (float(r[0]["value"][1]) if r else None) for k, r in zip(q, res)}
+    out = {}
+    for k, rows in zip(q, res):
+        for row in rows:
+            out.setdefault(row["metric"].get("ups", POWER_UPS), dict.fromkeys(q))[k] = float(row["value"][1])
+    return out
 
 
 async def c_scrutiny():
@@ -627,10 +636,11 @@ async def quick_check(title):
         lines.append(f"{'✅' if not bad else '❌'} services {len(svc) - len(bad)}/{len(svc)} answering"
                      + (": " + ", ".join(bad) if bad else ""))
         probs += [f"not answering: {b}" for b in bad]
-    if ups:
-        lines.append(f"{'✅' if ups['status'] == 1 else '❌'} UPS {'on line' if ups['status'] == 1 else 'NOT on line'}")
-        if ups["status"] != 1:
-            probs.append("UPS not on line (or NUT not reporting)")
+    if ups is not None:
+        st = (ups.get(POWER_UPS) or {}).get("status")
+        lines.append(f"{'✅' if st == 1 else '❌'} UPS {UPS_NAMES[POWER_UPS]} {'on line' if st == 1 else 'NOT on line'}")
+        if st != 1:
+            probs.append(f"UPS {UPS_NAMES[POWER_UPS]} not on line (or NUT not reporting)")
     probs += [f"couldn't check {e}" for e in errors]
     if probs:
         lines += ["**Problems:**"] + [f"• {p}" for p in probs]
@@ -798,16 +808,18 @@ def build(r):
         if i["rollup"] not in (None, "OK"):
             attn.append(f"T430 iDRAC health rollup is {i['rollup']}")
 
-    u = r["ups"]
-    if u:
+    for name, u in sorted((r["ups"] or {}).items(), key=lambda kv: kv[0] != POWER_UPS):
+        label = UPS_NAMES.get(name, name)
         on_line = u["status"] == 1
-        L(f"\n**UPS** {'on line' if on_line else '⚠️ NOT on line'} · {f0(u['charge'], '%')} charge · "
+        L(f"\n**UPS {label}** {'on line' if on_line else '⚠️ NOT on line'} · {f0(u['charge'], '%')} charge · "
           f"{f0(u['load'], '%')} load · {f0(u['runtime'] / 60 if u['runtime'] else None, ' min')} runtime · "
           f"{f0(u['ob_events'])} on-battery events this week")
         if not on_line:
-            attn.append("UPS is not on line power")
+            attn.append(f"UPS {label} is not on line power")
         if (u["charge"] or 100) < 90 and on_line:
-            attn.append(f"UPS charge only {u['charge']:.0f}% on line power (battery aging?)")
+            attn.append(f"UPS {label} charge only {u['charge']:.0f}% on line power (battery aging?)")
+    if r["ups"] is not None and POWER_UPS not in r["ups"]:
+        attn.append(f"UPS {UPS_NAMES[POWER_UPS]} not reporting to Prometheus")
 
     L("\n**Backups**")
     for h, a in (r["agents"] or {}).items():

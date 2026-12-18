@@ -179,7 +179,7 @@
                 format: float
                 suffix: "°F"
           - type: customapi
-            url: http://prometheus:9090/api/v1/query?query=(count(smartctl_device_smart_status%20%3D%3D%200)%20or%20vector(0))%20%2B%20(count(network_ups_tools_ups_status%7Bflag%3D%22OL%22%7D%20%3D%3D%200)%20or%20vector(0))%20%2B%20(count(up%7Binstance%3D~%22192.168.0.172%3A.%2A%22%7D%20%3D%3D%200)%20or%20vector(0))%20%2B%20(count((1%20-%20node_filesystem_avail_bytes%7Bjob%3D%22node-exporter-nas%22%2Cmountpoint%3D%22%2Fvolume1%22%7D%20%2F%20node_filesystem_size_bytes%7Bjob%3D%22node-exporter-nas%22%2Cmountpoint%3D%22%2Fvolume1%22%7D)%20%3E%200.9)%20or%20vector(0))%20%2B%20(count(node_hwmon_temp_celsius%7Bjob%3D%22node-exporter-nas%22%7D%20%3E%2085)%20or%20vector(0))
+            url: http://prometheus:9090/api/v1/query?query=(count(smartctl_device_smart_status%20%3D%3D%200)%20or%20vector(0))%20%2B%20(count(network_ups_tools_ups_status%7Bflag%3D%22OL%22%2Cups%3D%22cyberpower%22%7D%20%3D%3D%200)%20or%20vector(0))%20%2B%20(count(up%7Binstance%3D~%22192.168.0.172%3A.%2A%22%7D%20%3D%3D%200)%20or%20vector(0))%20%2B%20(count((1%20-%20node_filesystem_avail_bytes%7Bjob%3D%22node-exporter-nas%22%2Cmountpoint%3D%22%2Fvolume1%22%7D%20%2F%20node_filesystem_size_bytes%7Bjob%3D%22node-exporter-nas%22%2Cmountpoint%3D%22%2Fvolume1%22%7D)%20%3E%200.9)%20or%20vector(0))%20%2B%20(count(node_hwmon_temp_celsius%7Bjob%3D%22node-exporter-nas%22%7D%20%3E%2085)%20or%20vector(0))
             refreshInterval: 30000
             mappings:
               - field:
@@ -344,12 +344,12 @@
         icon: dozzle.png
         siteMonitor: http://dozzle:8888
 
-    - UPS (CyberPower):
-        description: Battery + load via NUT -> Prometheus
+    - UPS (SL700U):
+        description: SL700U (NAS, M920q, T430) battery + load via NUT -> Prometheus
         icon: mdi-flash
         widgets:
           - type: customapi
-            url: http://prometheus:9090/api/v1/query?query=network_ups_tools_battery_charge
+            url: http://prometheus:9090/api/v1/query?query=network_ups_tools_battery_charge%7Bups%3D%22cyberpower%22%7D
             refreshInterval: 30000
             mappings:
               - field:
@@ -361,7 +361,7 @@
                 format: float
                 suffix: "%"
           - type: customapi
-            url: http://prometheus:9090/api/v1/query?query=network_ups_tools_ups_load
+            url: http://prometheus:9090/api/v1/query?query=network_ups_tools_ups_load%7Bups%3D%22cyberpower%22%7D
             refreshInterval: 30000
             mappings:
               - field:
