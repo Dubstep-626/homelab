@@ -12,6 +12,7 @@ nginx/certs/
 nginx/logs/
 tailscale/state/
 nut-server/flag/
+nut-server/local/
 control-api/ssh/
 adguard/
 __pycache__/

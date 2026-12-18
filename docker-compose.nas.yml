@@ -213,9 +213,18 @@ services:
       - "192.168.0.172:3493:3493"
     device_cgroup_rules:
       - 'c 189:* rwm'
+    # Two UPSes: config comes from nut-server/local (rendered from .env by nut-server/render-config.sh).
+    # The image copies /etc/nut/local/* only while /etc/nut/.setup is missing, so clear the marker on every
+    # start once a render exists; without one the image falls back to its single-UPS env config below.
+    # (The image chmods /etc/nut/* to 640, including the local/ mount; root still reads it.)
+    entrypoint:
+      - /bin/sh
+      - -c
+      - '[ -s /etc/nut/local/ups.conf ] && rm -f /etc/nut/.setup; exec /usr/local/bin/entrypoint.sh'
     volumes:
       - /dev/bus/usb:/dev/bus/usb
       - nut-server-config:/etc/nut
+      - ./nut-server/local:/etc/nut/local
       - ./nut-server/flag:/tmp/nut-flag
       - ./nut-server/notify.sh:/usr/local/bin/notify.sh:ro
     environment:
@@ -223,7 +232,7 @@ services:
       - API_USER=${NUT_MON_USER}
       - API_PASSWORD=${NUT_MON_PASSWORD}
       - DRIVER=usbhid-ups
-      - NOTIFYCMD=/usr/local/bin/notify.sh
+      - NUT_POWER_UPS=${NUT_UPS_NAME}   # notify.sh: only this UPS's critical events power off the NAS
 
   nut-exporter:
     image: druggeri/nut_exporter:latest

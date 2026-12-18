@@ -1,0 +1,163 @@
+#!/bin/bash
+# render-config.sh - write the NAS nut-server's config from .env (run on the NAS, from the checkout).
+#
+#   sudo nut-server/render-config.sh          write nut-server/local/{ups.conf,upsd.conf,upsd.users,upsmon.conf}
+#   sudo nut-server/render-config.sh --print  show what would be written, passwords masked; write nothing
+#
+# Why: the pinned instantlinux/nut-upsd image builds its config from env vars for ONE UPS only. For more
+# than one it copies files from /etc/nut/local/ instead. Those files hold passwords, so they're rendered
+# here from .env (gitignored, mode 600) and never committed. docker-compose.nas.yml mounts
+# nut-server/local at /etc/nut/local and clears the image's /etc/nut/.setup marker on every start
+# while local/ups.conf exists, so a restart always picks up a fresh render.
+#
+# UPSes (both CyberPower USB HID with the same vendor/product ID 0764:0501, so each is pinned by serial):
+#   ${NUT_UPS_NAME}  SL700U: NAS, M920q, T430, switches. Its LOWBATT/FSD/SHUTDOWN powers the NAS off.
+#   cp1500           CP1500PFCLCD: vult and larger loads. Added only once NUT_CP1500_SERIAL is set, because
+#                    a configured UPS that isn't plugged in stops upsdrvctl, and the container with it.
+# Read a serial (on the NAS, UPS plugged in):
+#   lsusb -v -d 0764: 2>/dev/null | grep -i iserial
+#   sudo docker exec nut-server nut-scanner -U        # works even if UGOS has no lsusb
+# If a unit reports no serial (iSerial 0), set NUT_<UPS>_BUSPORT instead (the "busport" value nut-scanner
+# prints) and leave the serial empty.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")/.."
+
+print=0; [ "${1:-}" = --print ] && print=1
+[ -f .env ] || { echo "no .env in $PWD" >&2; exit 1; }
+
+env_get() {   # value of KEY from .env, without sourcing it (values may hold shell metacharacters)
+  local v
+  v=$(grep -E "^$1=" .env | tail -n1 | cut -d= -f2-) || true
+  v=${v%$'\r'}; v=${v#\"}; v=${v%\"}; v=${v#\'}; v=${v%\'}
+  printf '%s' "$v"
+}
+need() {
+  local v; v=$(env_get "$1")
+  if [ -z "$v" ] || [ "$v" = CHANGE_ME ]; then echo "error: $1 is not set in .env" >&2; exit 1; fi
+  case "$v" in *'"'*|*\\*) echo "error: $1 must not contain \" or \\ (NUT config quoting)" >&2; exit 1;; esac
+  printf '%s' "$v"
+}
+opt() {
+  local v; v=$(env_get "$1"); [ "$v" = CHANGE_ME ] && v=""
+  case "$v" in *'"'*|*\\*) echo "error: $1 must not contain \" or \\" >&2; exit 1;; esac
+  printf '%s' "$v"
+}
+pin() {   # serial = / busport = line for one UPS (serial preferred)
+  if [ -n "$2" ]; then printf '\tserial = "%s"\n' "$2"
+  elif [ -n "$3" ]; then printf '\tbusport = "%s"\n' "$3"
+  else echo "error: set $1_SERIAL (or $1_BUSPORT) in .env: two CyberPower units share one USB ID" >&2; exit 1
+  fi
+}
+
+ups1=$(need NUT_UPS_NAME)
+mon_user=$(need NUT_MON_USER); mon_pass=$(need NUT_MON_PASSWORD)
+sl_pin=$(pin NUT_SL700 "$(opt NUT_SL700_SERIAL)" "$(opt NUT_SL700_BUSPORT)")
+cp_serial=$(opt NUT_CP1500_SERIAL); cp_busport=$(opt NUT_CP1500_BUSPORT)
+cp=0; [ -n "$cp_serial$cp_busport" ] && cp=1
+if [ "$cp" = 1 ]; then
+  cp_pin=$(pin NUT_CP1500 "$cp_serial" "$cp_busport")
+  vult_user=$(need NUT_VULT_USER); vult_pass=$(need NUT_VULT_PASSWORD)
+fi
+
+ups_conf() {
+  cat <<EOF
+# Rendered by nut-server/render-config.sh from .env - edit .env / the script, not this file.
+[$ups1]
+	driver = usbhid-ups
+	port = auto
+	vendorid = 0764
+	desc = "CyberPower SL700U (NAS, M920q, T430, switches)"
+$sl_pin
+EOF
+  [ "$cp" = 1 ] && cat <<EOF
+
+[cp1500]
+	driver = usbhid-ups
+	port = auto
+	vendorid = 0764
+	desc = "CyberPower CP1500PFCLCD (vult, larger loads)"
+$cp_pin
+EOF
+  return 0
+}
+
+upsd_conf() {
+  cat <<'EOF'
+# Rendered by nut-server/render-config.sh. Listens on all container interfaces; compose publishes 3493
+# on the NAS LAN address only (192.168.0.172), so NUT stays LAN-only.
+LISTEN 0.0.0.0 3493
+EOF
+}
+
+upsd_users() {
+  cat <<EOF
+# Rendered by nut-server/render-config.sh from .env.
+# NAS upsmon (primary), plus the M920q / T430 secondaries and nut-exporter, which log in with the same account.
+[$mon_user]
+	password = "$mon_pass"
+	upsmon primary
+EOF
+  [ "$cp" = 1 ] && cat <<EOF
+
+# vult (deus-vult): NUT client of cp1500 only (host/x570/upsmon.conf.example).
+[$vult_user]
+	password = "$vult_pass"
+	upsmon secondary
+EOF
+  return 0
+}
+
+upsmon_conf() {
+  cat <<EOF
+# Rendered by nut-server/render-config.sh from .env. Same settings as the image's stock upsmon.conf, plus:
+#  - ${ups1} powers this box (power value 1); cp1500 is monitored only (power value 0), so its events
+#    are logged but never count toward the NAS shutting down.
+#  - NOTIFYCMD + EXEC flags: notify.sh writes the host flag for homelab-ups-watch (SL700U events only).
+MONITOR ${ups1}@localhost 1 ${mon_user} "${mon_pass}" primary
+EOF
+  [ "$cp" = 1 ] && echo "MONITOR cp1500@localhost 0 ${mon_user} \"${mon_pass}\" primary"
+  cat <<'EOF'
+MINSUPPLIES 1
+SHUTDOWNCMD "/sbin/shutdown -h +0"
+POLLFREQ 5
+POLLFREQALERT 5
+HOSTSYNC 15
+DEADTIME 15
+POWERDOWNFLAG "/etc/killpower"
+OFFDURATION 30
+RBWARNTIME 43200
+NOCOMMWARNTIME 300
+FINALDELAY 5
+RUN_AS_USER nut
+NOTIFYCMD /usr/local/bin/notify.sh
+NOTIFYFLAG ONLINE   SYSLOG+EXEC
+NOTIFYFLAG ONBATT   SYSLOG+EXEC
+NOTIFYFLAG LOWBATT  SYSLOG+EXEC
+NOTIFYFLAG FSD      SYSLOG+EXEC
+NOTIFYFLAG SHUTDOWN SYSLOG+EXEC
+NOTIFYFLAG COMMBAD  SYSLOG+EXEC
+NOTIFYFLAG COMMOK   SYSLOG+EXEC
+NOTIFYFLAG NOCOMM   SYSLOG+EXEC
+EOF
+}
+
+mask() { sed -E 's/(password = ")[^"]*/\1********/; s/^(MONITOR [^ ]+ [01] [^ ]+ )"[^"]*"/\1"********"/'; }
+
+if [ "$print" = 1 ]; then
+  for f in ups.conf upsd.conf upsd.users upsmon.conf; do
+    echo "===== local/$f"; "${f//./_}" | mask
+  done
+  [ "$cp" = 1 ] || echo "(cp1500 left out: NUT_CP1500_SERIAL / NUT_CP1500_BUSPORT not set)"
+  exit 0
+fi
+
+[ "$(id -u)" = 0 ] || { echo "run with sudo (the rendered files hold passwords and are root-only)" >&2; exit 2; }
+umask 077
+mkdir -p nut-server/local
+for f in ups.conf upsd.conf upsd.users upsmon.conf; do
+  "${f//./_}" > "nut-server/local/$f.new"
+  mv "nut-server/local/$f.new" "nut-server/local/$f"
+done
+chmod 700 nut-server/local
+echo "wrote nut-server/local/ (UPSes: $ups1$([ "$cp" = 1 ] && echo ", cp1500"))."
+echo "apply: sudo docker compose up -d --force-recreate nut-server"
