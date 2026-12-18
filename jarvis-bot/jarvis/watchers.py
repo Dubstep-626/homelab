@@ -123,7 +123,7 @@ async def _up(url: str) -> bool:
 
 
 async def watch_vult(st: dict, first: bool):
-    """Ollama / Kokoro / GPU speech-to-text on vult, only while vult is in Fedora and not gaming."""
+    """Ollama / Kokoro / GPU speech-to-text / reranker on vult, only while vult is in Fedora and not gaming."""
     parts = lab_state._state_cache.get("parts")
     p = (parts[0] if parts else None) or await lab_actions.lab_power() or {}
     v = st.setdefault("vult", {"fedora_checks": 0, "down": []})
@@ -135,7 +135,8 @@ async def watch_vult(st: dict, first: bool):
         return
     checks = {"Ollama (my brain)": await lab_actions.ollama_up(),
               "Kokoro (my voice)": await _up(f"http://{VULT}:8880/v1/audio/voices"),
-              "GPU speech-to-text": await _up(f"http://{VULT}:8010/health")}
+              "GPU speech-to-text": await _up(f"http://{VULT}:8010/health"),
+              "Doc-search reranker": await _up(f"http://{VULT}:8011/health")}
     down = sorted(k for k, ok in checks.items() if not ok)
     was = set(v.get("down", []))
     v["down"] = down

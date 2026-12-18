@@ -30,6 +30,8 @@ Discord ──text──▶ jarvis-bot (Python, Pycord) ──tools──▶ Pro
 | SearXNG | M920q | Private metasearch for Jarvis's `web_search` (Docker network only) |
 | jarvis-sentinel | M920q (`lockdown.lab.lan`) | Lockdown switch + lab scanner; nightly scan at 3:15 |
 | docker-proxy | M920q | Read-only Docker API (GET only) on an internal network shared only with jarvis-bot, for log access |
+| jarvis-rag | M920q | Repo search for `search_lab_docs`: nomic-embed-text on the X570 (keyword fallback when it's off), top 10 sent to jarvis-rerank, best 3 returned; status in `/health` → `rerank` |
+| jarvis-rerank | X570 (GPU, `:8011`) | bge-reranker-v2-m3 fp16 on the 4070 Super (`host/x570/rerank-run.sh`). Down or slow → jarvis-rag keeps its old ranking |
 | jarvis-files | NAS (`192.168.0.172:8095`, token) | Read-only search over Volume 1 (SQLite FTS5); nightly reindex at 2:00 |
 
 ## Phases
@@ -98,14 +100,14 @@ What got it there: Kokoro on the X570's GPU instead of the M920q's CPU (4.1 s �
 
 1. M920q: copy `docker-compose.m920q.yml` → `/opt/homelab/homelab-bundle/docker-compose.yml` and `docker-compose.m920q.override.yml` → `docker-compose.override.yml`; fill `.env` from `.env.example`.
 2. NetBox: clone `netbox-docker` (release branch) to `/opt/homelab/netbox`, add `netbox/docker-compose.override.yml` from this repo (joins the `homelab-bundle_homelab` network), set `CSRF_TRUSTED_ORIGINS=http://netbox.lab.lan:8080`.
-3. X570: see `host/x570/JARVIS-X570.md` (Ollama overrides, firewall, NVIDIA container toolkit, Kokoro GPU).
+3. X570: see `host/x570/JARVIS-X570.md` (Ollama overrides, firewall, NVIDIA container toolkit, Kokoro GPU, Whisper STT, reranker).
 4. Discord: create a bot (Message Content intent; Connect/Speak permissions; private bot needs the Install Link set to *None*), put the token in `.env` and in n8n as a *Discord Bot API* credential.
 5. n8n: import the files in `n8n/`, attach credentials (NetBox *Header Auth* `Authorization: Bearer <token>`, Discord Bot API), paste the Discord webhook URL into the briefing's last Discord node, and **Publish** each workflow. Saving alone only stores a draft.
 6. `docker compose up -d --build`, then add the Kuma monitors listed below.
 
 ## Monitoring
 
-Uptime Kuma: `jarvis-bot` `http://jarvis-bot:8099/brain`, `jarvis-voice` `http://jarvis-voice:8098/` (keyword `"discord":true`), `jarvis-speech` `http://jarvis-speech:8000/health` (keyword `"ready": true`), Kokoro `http://kokoro:8880/v1/audio/voices`, n8n `http://n8n:5678/healthz`, and a 25 h **push** monitor hit by the last node of the daily briefing. Ollama and the X570 Kokoro are deliberately not monitored (on-demand host).
+Uptime Kuma: `jarvis-bot` `http://jarvis-bot:8099/brain`, `jarvis-voice` `http://jarvis-voice:8098/` (keyword `"discord":true`), `jarvis-speech` `http://jarvis-speech:8000/health` (keyword `"ready": true`), Kokoro `http://kokoro:8880/v1/audio/voices`, n8n `http://n8n:5678/healthz`, and a 25 h **push** monitor hit by the last node of the daily briefing. Ollama and the X570 Kokoro/STT/reranker are deliberately not in Kuma (on-demand host); jarvis-bot's vult watcher pings Discord when one is down while the X570 is up in Fedora.
 
 ## Lessons learned
 
