@@ -68,6 +68,20 @@ else
 fi
 if [ "$cp" = 1 ]; then
   cp_pin=$(pin NUT_CP1500 "$cp_serial" "$cp_busport")
+  # Low battery for cp1500 (vult's shutdown trigger): the CyberPower's own LB comes late, so the driver
+  # ignores it and raises LB itself below this charge (%) or runtime (s). "none" for both = the UPS's own LB.
+  cp_charge_low=$(opt NUT_CP1500_CHARGE_LOW); cp_charge_low=${cp_charge_low:-40}
+  cp_runtime_low=$(opt NUT_CP1500_RUNTIME_LOW); cp_runtime_low=${cp_runtime_low:-300}
+  cp_lb=""
+  if [ "$cp_charge_low" != none ] || [ "$cp_runtime_low" != none ]; then
+    cp_lb=$'\tignorelb'
+    for kv in "battery.charge.low:$cp_charge_low" "battery.runtime.low:$cp_runtime_low"; do
+      v=${kv#*:}
+      [ "$v" = none ] && continue
+      [[ "$v" =~ ^[0-9]+$ ]] || { echo "error: NUT_CP1500 ${kv%%:*} value '$v' must be a whole number or none" >&2; exit 1; }
+      cp_lb+=$'\n\toverride.'"${kv%%:*} = $v"
+    done
+  fi
   vult_user=$(need NUT_VULT_USER); vult_pass=$(need NUT_VULT_PASSWORD)
 fi
 
@@ -90,6 +104,7 @@ EOF
 	desc = "CyberPower CP1500PFCLCD (vult, larger loads)"
 $cp_pin
 EOF
+  [ -n "${cp_lb:-}" ] && printf '%s\n' "$cp_lb"
   return 0
 }
 
