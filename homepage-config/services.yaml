@@ -257,6 +257,7 @@
         href: https://control.lab.mitchthedubs.com/x570/
         description: deus-vult - Wake (Fedora) / Windows / Shut down
         icon: mdi-desktop-tower
+        ping: 192.168.0.24
         widgets:
           - type: customapi
             url: http://prometheus:9090/api/v1/query?query=up%7Bjob%3D%22node-exporter-x570%22%7D%20or%20vector(0)
