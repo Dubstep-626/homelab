@@ -39,6 +39,7 @@ services:
       - VOICE_FOLLOWUP_S=0
       - N8N_HOOK_TOKEN=${N8N_HOOK_TOKEN}
       - JARVIS_TOOL_ACK=${JARVIS_TOOL_ACK:-0}  # 1 = voice "one moment"
+      - JARVIS_TOOL_ACK_AFTER_S=${JARVIS_TOOL_ACK_AFTER_S:-3.0}  # silence before a "one moment" on non-web tools
     volumes:
       - jarvis-bot-data:/data
     networks:
