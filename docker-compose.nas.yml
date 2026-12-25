@@ -220,13 +220,18 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - '[ -s /etc/nut/local/ups.conf ] && rm -f /etc/nut/.setup; exec /usr/local/bin/entrypoint.sh'
+      # notify.sh runs as the nut user. UGOS puts its own ACL on files git writes, which blocks that user even
+      # though the mode says rwxrwxrwx, so root copies it into the container with plain permissions.
+      - >-
+        cp /usr/local/share/nut-notify.sh /usr/local/bin/notify.sh && chmod 755 /usr/local/bin/notify.sh
+        || echo "WARNING: notify.sh not installed, UPS events cannot power off the NAS";
+        [ -s /etc/nut/local/ups.conf ] && rm -f /etc/nut/.setup; exec /usr/local/bin/entrypoint.sh
     volumes:
       - /dev/bus/usb:/dev/bus/usb
       - nut-server-config:/etc/nut
       - ./nut-server/local:/etc/nut/local
       - ./nut-server/flag:/tmp/nut-flag
-      - ./nut-server/notify.sh:/usr/local/bin/notify.sh:ro
+      - ./nut-server/notify.sh:/usr/local/share/nut-notify.sh:ro   # copied at start, see entrypoint
     environment:
       - NAME=${NUT_UPS_NAME}
       - API_USER=${NUT_MON_USER}

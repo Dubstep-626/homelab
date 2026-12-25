@@ -10,15 +10,16 @@
 # nut-server/local at /etc/nut/local and clears the image's /etc/nut/.setup marker on every start
 # while local/ups.conf exists, so a restart always picks up a fresh render.
 #
-# UPSes (both CyberPower USB HID with the same vendor/product ID 0764:0501, so each is pinned by serial):
+# UPSes (both CyberPower USB HID with the same vendor/product ID 0764:0501, so each is pinned by serial or product name):
 #   ${NUT_UPS_NAME}  SL700U: NAS, M920q, T430, switches. Its LOWBATT/FSD/SHUTDOWN powers the NAS off.
 #   cp1500           CP1500PFCLCD: vult and larger loads. Added only once NUT_CP1500_SERIAL is set, because
 #                    a configured UPS that isn't plugged in stops upsdrvctl, and the container with it.
 # Read a serial (on the NAS, UPS plugged in):
 #   lsusb -v -d 0764: 2>/dev/null | grep -i iserial
 #   sudo docker exec nut-server nut-scanner -U        # works even if UGOS has no lsusb
-# If a unit reports no serial (iSerial 0), set NUT_<UPS>_BUSPORT instead (the "busport" value nut-scanner
-# prints) and leave the serial empty.
+# If a unit reports no serial (the SL700U doesn't), leave the serial empty and set NUT_<UPS>_PRODUCT to the
+# "product" value nut-scanner prints (SL700U: ST Series). NUT treats it as a regex that must match the whole
+# name, case-insensitively. NUT_<UPS>_BUSPORT is the last resort: it changes if the cable moves.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 
@@ -42,32 +43,40 @@ opt() {
   case "$v" in *'"'*|*\\*) echo "error: $1 must not contain \" or \\" >&2; exit 1;; esac
   printf '%s' "$v"
 }
-pin() {   # serial = / busport = line for one UPS (serial preferred)
+pin() {   # serial = / product = / busport = line for one UPS: pin NAME SERIAL PRODUCT BUSPORT (first one set wins)
   if [ -n "$2" ]; then printf '\tserial = "%s"\n' "$2"
-  elif [ -n "$3" ]; then printf '\tbusport = "%s"\n' "$3"
-  else echo "error: set $1_SERIAL (or $1_BUSPORT) in .env: two CyberPower units share one USB ID" >&2; exit 1
+  elif [ -n "$3" ]; then printf '\tproduct = "%s"\n' "$3"
+  elif [ -n "$4" ]; then printf '\tbusport = "%s"\n' "$4"
+  else echo "error: set $1_SERIAL, $1_PRODUCT or $1_BUSPORT in .env: two CyberPower units share one USB ID" >&2; exit 1
   fi
 }
 
 ups1=$(need NUT_UPS_NAME)
 mon_user=$(need NUT_MON_USER); mon_pass=$(need NUT_MON_PASSWORD)
 cp_serial=$(opt NUT_CP1500_SERIAL); cp_busport=$(opt NUT_CP1500_BUSPORT)
-cp=0; [ -n "$cp_serial$cp_busport" ] && cp=1
+cp_product=$(opt NUT_CP1500_PRODUCT)
+cp=0; [ -n "$cp_serial$cp_product$cp_busport" ] && cp=1
 sl_serial=$(opt NUT_SL700_SERIAL); sl_busport=$(opt NUT_SL700_BUSPORT)
+sl_product=$(opt NUT_SL700_PRODUCT)
 # The SL700U powers the NAS, M920q and T430: never render a section that could stop its driver.
 # Alone on the bus it needs no pin (port = auto finds it, as today); next to the CP1500 it must be pinned,
 # so with cp1500 configured and no SL700U pin, stop before writing anything.
-if [ -n "$sl_serial$sl_busport" ]; then
-  sl_pin=$(pin NUT_SL700 "$sl_serial" "$sl_busport")
+if [ -n "$sl_serial$sl_product$sl_busport" ]; then
+  sl_pin=$(pin NUT_SL700 "$sl_serial" "$sl_product" "$sl_busport")
 elif [ "$cp" = 1 ]; then
-  echo "error: NUT_CP1500_* is set but NUT_SL700_SERIAL (or _BUSPORT) is empty/CHANGE_ME: with two" \
+  echo "error: NUT_CP1500_* is set but NUT_SL700_SERIAL / _PRODUCT / _BUSPORT are all empty/CHANGE_ME: with two" \
        "identical-ID UPSes the SL700U must be pinned. Nothing written." >&2
   exit 1
 else
   sl_pin=""
 fi
 if [ "$cp" = 1 ]; then
-  cp_pin=$(pin NUT_CP1500 "$cp_serial" "$cp_busport")
+  cp_pin=$(pin NUT_CP1500 "$cp_serial" "$cp_product" "$cp_busport")
+  # Same product pattern on both = either driver could grab either UPS.
+  if [ -z "$cp_serial$sl_serial" ] && [ -n "$cp_product" ] && [ "${cp_product,,}" = "${sl_product,,}" ]; then
+    echo "error: NUT_SL700_PRODUCT and NUT_CP1500_PRODUCT are the same: the two UPSes can't be told apart. Nothing written." >&2
+    exit 1
+  fi
   # Low battery for cp1500 (vult's shutdown trigger): the CyberPower's own LB comes late, so the driver
   # ignores it and raises LB itself below this charge (%) or runtime (s). "none" for both = the UPS's own LB.
   cp_charge_low=$(opt NUT_CP1500_CHARGE_LOW); cp_charge_low=${cp_charge_low:-40}
@@ -176,7 +185,7 @@ if [ "$print" = 1 ]; then
   for f in ups.conf upsd.conf upsd.users upsmon.conf; do
     echo "===== local/$f"; "${f//./_}" | mask
   done
-  [ "$cp" = 1 ] || echo "(cp1500 left out: NUT_CP1500_SERIAL / NUT_CP1500_BUSPORT not set)"
+  [ "$cp" = 1 ] || echo "(cp1500 left out: no NUT_CP1500_SERIAL / _PRODUCT / _BUSPORT set)"
   exit 0
 fi
 
