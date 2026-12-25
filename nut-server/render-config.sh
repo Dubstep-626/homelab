@@ -139,10 +139,12 @@ upsmon_conf() {
 # Rendered by nut-server/render-config.sh from .env. Same settings as the image's stock upsmon.conf, plus:
 #  - ${ups1} powers this box (power value 1); cp1500 is monitored only (power value 0), so its events
 #    are logged but never count toward the NAS shutting down.
+#    It's "secondary" so that when the SL700U runs out, upsmon doesn't also set FSD on cp1500 (upsmon sets
+#    FSD on every UPS it is primary for), which would shut vult down with a healthy CP1500.
 #  - NOTIFYCMD + EXEC flags: notify.sh writes the host flag for homelab-ups-watch (SL700U events only).
 MONITOR ${ups1}@localhost 1 ${mon_user} "${mon_pass}" primary
 EOF
-  [ "$cp" = 1 ] && echo "MONITOR cp1500@localhost 0 ${mon_user} \"${mon_pass}\" primary"
+  [ "$cp" = 1 ] && echo "MONITOR cp1500@localhost 0 ${mon_user} \"${mon_pass}\" secondary"
   cat <<'EOF'
 MINSUPPLIES 1
 SHUTDOWNCMD "/sbin/shutdown -h +0"
