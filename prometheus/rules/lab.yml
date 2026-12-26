@@ -120,6 +120,17 @@ groups:
         annotations:
           summary: "UPS {{ $labels.ups }} battery only {{ $value }}% after 2 h on line power (battery aging?)"
 
+      # vult reads its own CP1500 (ups-textfile); fires only while vult is up in Fedora
+      - alert: UpsCollectorStale
+        expr: >-
+          ((ups_textfile_up == 0 or time() - ups_textfile_last_success_timestamp_seconds > 300)
+          and on (instance) up == 1)
+          or (up{job="node-exporter-x570"} == 1 unless on (instance) ups_textfile_up)
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.host }} can't read its CP1500 (NUT or ups-textfile failing), so it may not shut down on low battery"
+
   - name: monitoring
     rules:
       - alert: ExporterDown

@@ -19,3 +19,7 @@ host/x570/files/etc/systemd/system/ollama.service.d/override.conf /etc/systemd/s
 host/x570/files/etc/ups/nut.conf                             /etc/ups/nut.conf                                 0644
 host/x570/files/etc/ups/ups.conf                             /etc/ups/ups.conf                                 0644
 host/x570/files/etc/ups/upsd.conf                             /etc/ups/upsd.conf                                 0644
+host/x570/files/usr/local/sbin/ups-textfile                  /usr/local/sbin/ups-textfile                       0755
+host/x570/files/etc/systemd/system/ups-textfile.service      /etc/systemd/system/ups-textfile.service           0644
+host/x570/files/etc/systemd/system/ups-textfile.timer        /etc/systemd/system/ups-textfile.timer             0644
+host/x570/files/etc/tmpfiles.d/ups-textfile.conf             /etc/tmpfiles.d/ups-textfile.conf                  0644

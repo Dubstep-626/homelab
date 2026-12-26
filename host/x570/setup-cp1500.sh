@@ -11,7 +11,8 @@ E=${NUT_ETC:-/etc/ups}; USB=${USB_DIR:-/sys/bus/usb/devices}
 [ "$(id -u)" = 0 ] || { echo "run with sudo"; exit 1; }
 case "${1:-}" in
   --live) mode=LIVE; cmd="/sbin/shutdown -h +0" ;;
-  --off)  systemctl disable --now nut-monitor nut-server nut-driver@cp1500 || true; echo "off"; exit 0 ;;
+  --off)  systemctl disable --now ups-textfile.timer nut-monitor nut-server nut-driver@cp1500 || true
+          rm -f /var/lib/node_exporter/textfile/ups-cp1500.prom; echo "off"; exit 0 ;;
   "")     mode="DRY RUN"; cmd="/usr/bin/logger -t cp1500-ups DRY-RUN-would-shut-down-vult" ;;
   *)      sed -n '2,5p' "$0"; exit 2 ;;
 esac
@@ -59,6 +60,7 @@ if [ -z "$s" ]; then
   journalctl -u nut-driver@cp1500 -n 25 --no-pager; exit 1
 fi
 systemctl enable --now nut-monitor; sleep 6
+systemctl enable --now ups-textfile.timer || echo "no metrics: ups-textfile.timer not installed"
 echo "mode: $mode"
 systemctl is-active nut-driver@cp1500 nut-server nut-monitor | paste -sd' ' || true
 for k in ups.status battery.charge battery.charge.low battery.runtime ups.load driver.version; do

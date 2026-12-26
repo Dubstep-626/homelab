@@ -1,0 +1,10 @@
+[Unit]
+Description=Read the CP1500 every 15 s
+
+[Timer]
+OnBootSec=20s
+OnUnitActiveSec=15s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

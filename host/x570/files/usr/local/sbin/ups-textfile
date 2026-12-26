@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""vult's CP1500 (local NUT) -> node_exporter textfile metrics.
+
+Run by ups-textfile.timer every 15 s. upsd listens on localhost only, so Prometheus gets the CP1500 through the
+node-exporter it already scrapes. Same metric names and ups label as the NAS's nut-exporter, so the alerts and the
+weekly report treat both UPSes alike. When the UPS can't be read it writes only ups_textfile_up 0, never old numbers.
+"""
+import os, subprocess, sys, time
+
+UPS = os.environ.get("UPS_NAME", "cp1500")
+OUT = os.environ.get("TEXTFILE_DIR", "/var/lib/node_exporter/textfile") + f"/ups-{UPS}.prom"
+UPSC = os.environ.get("UPSC", "/usr/bin/upsc")
+VARS = ("battery.charge", "battery.voltage", "battery.voltage.nominal", "battery.runtime",
+        "input.voltage", "input.voltage.nominal", "ups.load")
+FLAGS = ("OL", "OB", "LB", "HB", "RB", "CHRG", "DISCHRG", "BYPASS", "CAL", "OFF", "OVER", "TRIM", "BOOST", "FSD")
+
+
+def read():
+    out = subprocess.run([UPSC, f"{UPS}@localhost"], capture_output=True, text=True, timeout=10, check=True).stdout
+    data = dict(line.split(": ", 1) for line in out.splitlines() if ": " in line)
+    flags = data["ups.status"].split()
+    if not {"OL", "OB", "OFF", "BYPASS"} & set(flags):       # e.g. WAIT while the driver starts
+        raise ValueError(f"no usable status: {data['ups.status']!r}")
+    m = [("network_ups_tools_" + v.replace(".", "_"), "", float(data[v])) for v in VARS if v in data]
+    return m + [("network_ups_tools_ups_status", f',flag="{f}"', int(f in flags)) for f in FLAGS]
+
+
+def main():
+    try:
+        m = read() + [("ups_textfile_up", "", 1), ("ups_textfile_last_success_timestamp_seconds", "", int(time.time()))]
+    except Exception as e:
+        print(f"{UPS} read failed: {e} {(getattr(e, 'stderr', '') or '').strip()}", file=sys.stderr)
+        m = [("ups_textfile_up", "", 0)]
+    lines, seen = [], set()
+    for name, extra, val in m:
+        if name not in seen:
+            seen.add(name)
+            lines.append(f"# TYPE {name} gauge")
+        lines.append(f'{name}{{ups="{UPS}"{extra}}} {val}')
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    with open(OUT + ".tmp", "w") as f:
+        f.write("\n".join(lines) + "\n")
+    os.replace(OUT + ".tmp", OUT)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

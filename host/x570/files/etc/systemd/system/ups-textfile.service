@@ -1,0 +1,10 @@
+[Unit]
+Description=Read the CP1500 from local NUT for node_exporter
+After=local-fs.target nut-server.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ups-textfile
+# every 15 s: keep start/finish lines out of the journal, keep read failures
+SyslogLevel=warning
+LogLevelMax=notice

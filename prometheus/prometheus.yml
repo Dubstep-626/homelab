@@ -59,12 +59,7 @@ scrape_configs:
         labels:
           ups: "cyberpower"           # SL700U: NAS, M920q, T430, switches
           __param_ups: "cyberpower"
-      # Uncomment once cp1500 is plugged into the NAS and rendered (NUT_CP1500_SERIAL set); until then this
-      # target would scrape as down and fire ExporterDown.
-      # - targets: ["192.168.0.172:9199"]
-      #   labels:
-      #     ups: "cp1500"             # CP1500PFCLCD: vult, larger loads
-      #     __param_ups: "cp1500"
+      # cp1500 is on vult's own USB: its metrics (ups="cp1500") come with node-exporter-x570, via ups-textfile.
 
   # --- On-demand boxes ---
   - job_name: "node-exporter-x570"

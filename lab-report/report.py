@@ -810,6 +810,9 @@ def build(r):
 
     for name, u in sorted((r["ups"] or {}).items(), key=lambda kv: kv[0] != POWER_UPS):
         label = UPS_NAMES.get(name, name)
+        if u["status"] is None and name != POWER_UPS:     # only 7-day history left: vult is off or in Windows
+            L(f"\n**UPS {label}** no live reading (its host is off) · {f0(u['ob_events'])} on-battery events this week")
+            continue
         on_line = u["status"] == 1
         L(f"\n**UPS {label}** {'on line' if on_line else '⚠️ NOT on line'} · {f0(u['charge'], '%')} charge · "
           f"{f0(u['load'], '%')} load · {f0(u['runtime'] / 60 if u['runtime'] else None, ' min')} runtime · "
