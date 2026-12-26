@@ -7,7 +7,7 @@ so Jarvis still gets an answer without waking vult.
 
 Reranking (RERANK_URL set, the default): the first stage keeps RERANK_CANDIDATES chunks (10) and sends
 them to jarvis-rerank (bge-reranker-v2-m3 on vult's 4070 Super, host/x570/rerank-run.sh), and /search
-returns its best RERANK_TOP_N (3). If the service is down, errors, or takes longer than RERANK_TIMEOUT,
+returns its best RERANK_TOP_N (5). If the service is down, errors, or takes longer than RERANK_TIMEOUT,
 /search returns exactly the old first-stage ranking, and reranking is skipped for RERANK_BACKOFF seconds
 so a powered-off vult doesn't cost every search a timeout. RERANK_URL= (empty) turns it off.
 """
@@ -23,13 +23,13 @@ INTERVAL = int(os.getenv("REINDEX_SECONDS", "900"))
 INDEX = DATA / "index.json"
 RERANK_URL = os.getenv("RERANK_URL", "http://192.168.0.24:8011").rstrip("/")
 RERANK_CANDIDATES = int(os.getenv("RERANK_CANDIDATES", "10"))
-RERANK_TOP_N = int(os.getenv("RERANK_TOP_N", "3"))
+RERANK_TOP_N = int(os.getenv("RERANK_TOP_N", "5"))      # bench_docsearch.py Dec 25 2026: 5 -> 35/38, 3 -> 28/38, no rerank 32/38
 RERANK_TIMEOUT = float(os.getenv("RERANK_TIMEOUT", "2.5"))   # whole request; GPU answers in well under 0.5 s
 RERANK_BACKOFF = int(os.getenv("RERANK_BACKOFF", "60"))      # after a failure, skip reranking this long
 
 EXTS = {".md", ".yaml", ".yml", ".sh", ".py", ".conf", ".toml", ".service", ".timer", ".txt", ".ini"}
 SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv", "logs", "data"}
-SKIP_FILE = re.compile(r"(^\.env)|(\.bak$)|(\.pre-.*\.bak$)|secret|\.key$|\.pem$|id_ed25519|id_rsa|^smoke_rerank\.py$", re.I)  # smoke test: fake queries, not docs
+SKIP_FILE = re.compile(r"(^\.env)|(\.bak$)|(\.pre-.*\.bak$)|secret|\.key$|\.pem$|id_ed25519|id_rsa|^(smoke_rerank|eval|(test|bench)_.*)\.py$", re.I)  # tests: they quote the questions, not the answers
 REDACT = re.compile(r"(?i)\b([\w-]*(token|password|passwd|secret|api[_-]?key|webhook)[\w-]*)(\s*[:=]\s*)(\"?)[^\s\"']{6,}")
 MAX_BYTES = 200_000
 CHUNK_LINES, OVERLAP, MAX_CHARS = 40, 8, 1800
@@ -49,7 +49,15 @@ def wanted(p: Path):
     rel = p.relative_to(REPO)
     if any(part in SKIP_DIRS for part in rel.parts) or SKIP_FILE.search(p.name):
         return False
-    return p.suffix.lower() in EXTS or p.name in {"Dockerfile", "README"}
+    if p.suffix.lower() in EXTS or p.name in {"Dockerfile", "README"}:
+        return True
+    if p.suffix:
+        return False
+    try:                                # scripts installed without an extension (x570-backup, ollama-warm, ...)
+        with p.open("rb") as f:
+            return f.read(2) == b"#!"
+    except OSError:
+        return False
 
 
 def chunk(path, text):

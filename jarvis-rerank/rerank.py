@@ -6,7 +6,7 @@ POST /rerank  json = {"query": str, "documents": [str, ...], "top_n": int (optio
 GET  /health  -> {"ready": bool, "model", "revision", "device", "dtype", "error"}   (503 until ready)
 
 bge-reranker-v2-m3 in fp16 (~1.2 GB VRAM with activations for 10 x 512-token pairs). jarvis-rag
-(M920q) sends its first-stage top 10 and keeps the best 3; when this service is down, slow or
+(M920q) sends its first-stage top 10 and keeps the best 5; when this service is down, slow or
 vult is off, jarvis-rag returns its old ranking. Built and run by host/x570/rerank-run.sh.
 Weights download on first start into /models (a named volume), then load from disk.
 """

@@ -30,7 +30,7 @@ Discord ──text──▶ jarvis-bot (Python, Pycord) ──tools──▶ Pro
 | SearXNG | M920q | Private metasearch for Jarvis's `web_search` (Docker network only) |
 | jarvis-sentinel | M920q (`lockdown.lab.lan`) | Lockdown switch + lab scanner; nightly scan at 3:15 |
 | docker-proxy | M920q | Read-only Docker API (GET only) on an internal network shared only with jarvis-bot, for log access |
-| jarvis-rag | M920q | Repo search for `search_lab_docs`: nomic-embed-text on the X570 (keyword fallback when it's off), top 10 sent to jarvis-rerank, best 3 returned; status in `/health` → `rerank` |
+| jarvis-rag | M920q | Repo search for `search_lab_docs`: nomic-embed-text on the X570 (keyword fallback when it's off), top 10 sent to jarvis-rerank, best 5 returned; status in `/health` → `rerank` |
 | jarvis-rerank | X570 (GPU, `:8011`) | bge-reranker-v2-m3 fp16 on the 4070 Super (`host/x570/rerank-run.sh`). Down or slow → jarvis-rag keeps its old ranking |
 | jarvis-files | NAS (`192.168.0.172:8095`, token) | Read-only search over Volume 1 (SQLite FTS5); nightly reindex at 2:00 |
 

@@ -92,13 +92,13 @@ async def logic():
     app.RERANK_URL, app.RERANK_TIMEOUT = f"http://127.0.0.1:{port}", 0.5
     q = QUERIES[0][0]
     try:
-        # 1) service up -> 10 candidates in, its top 3 out, mode +rerank
+        # 1) service up -> 10 candidates in, its top RERANK_TOP_N out, mode +rerank
         reset()
         res = await call(q=q, k=5)
         cands = old_ranking(q, app.RERANK_CANDIDATES)
         check(len(cands) == 10 and fake.seen == [10], f"reranker got {fake.seen} candidates (want [10])")
         check(res["mode"] == "keyword+rerank", f"mode is keyword+rerank (got {res['mode']})")
-        check(hits(res) == list(reversed(cands))[:3], "returns the reranker's top 3")
+        check(hits(res) == list(reversed(cands))[:app.RERANK_TOP_N], f"returns the reranker's top {app.RERANK_TOP_N}")
         check(all(0 < r["score"] <= 1 for r in res["results"]), "scores are the reranker's (0..1]")
         check(app.rr["status"] == "ok" and app.rr["last_ms"] is not None, "health: status ok, last_ms set")
 
@@ -163,9 +163,9 @@ async def real(url):
         print(f"\nQ: {q}\n  mode={res['mode']}  {dt:.2f}s total, reranker {app.rr['last_ms']} ms")
         print("  before:", [f"{p}:{ln}" for p, ln in before])
         print("  after: ", [f"{x['path']}:{x['lines']} ({x['score']})" for x in res["results"]])
-        check(res["mode"].endswith("+rerank") and len(res["results"]) == 3, f"real rerank returned 3 ({app.rr['last_error']})")
+        check(res["mode"].endswith("+rerank") and len(res["results"]) == app.RERANK_TOP_N, f"real rerank returned {app.RERANK_TOP_N} ({app.rr['last_error']})")
         check(any(want in x["path"].lower() or want in x["text"].lower() for x in res["results"]),
-              f"a top-3 hit mentions '{want}'")
+              f"a returned hit mentions '{want}'")
 
 
 async def main():

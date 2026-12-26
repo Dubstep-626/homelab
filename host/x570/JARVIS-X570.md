@@ -43,7 +43,7 @@ Kokoro holds about 1.5 GB of VRAM while running: `docker stop kokoro` before gam
 
 `host/x570/rerank-run.sh` builds `jarvis-rerank/` (Dockerfile.gpu) from GitHub and runs bge-reranker-v2-m3 in fp16
 on the 4070 Super, next to Kokoro and Whisper (about 1.2 GB VRAM), published on `192.168.0.24:8011`.
-jarvis-rag on the M920q sends it the top 10 hits of each `search_lab_docs` query and returns the best 3.
+jarvis-rag on the M920q sends it the top 10 hits of each `search_lab_docs` query and returns the best 5.
 If it's down, slower than `RERANK_TIMEOUT` (2.5 s), or vult is off or in Windows, jarvis-rag returns its old
 ranking and retries after 60 s. Check: `curl -s 192.168.0.24:8011/health` (`"ready": true`) and, on the M920q,
 `docker compose exec jarvis-rag python -c "import urllib.request;print(urllib.request.urlopen('http://localhost:8000/health').read().decode())"`.

@@ -1,6 +1,6 @@
 #!/bin/sh
 # bge-reranker-v2-m3 (fp16) on vult, pinned to the RTX 4070 Super next to Kokoro and Whisper (~1.2 GB VRAM).
-# jarvis-rag on the M920q sends it its top 10 search hits (RERANK_URL) and keeps the best 3; when this is
+# jarvis-rag on the M920q sends it its top 10 search hits (RERANK_URL) and keeps the best 5; when this is
 # down, slow, or vult is off/in Windows, jarvis-rag returns its old ranking. Builds straight from GitHub
 # (the M920q pushes on every commit), so commit there first after changing jarvis-rerank/.
 set -e
