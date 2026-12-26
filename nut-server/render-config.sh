@@ -91,6 +91,13 @@ if [ "$cp" = 1 ]; then
       cp_lb+=$'\n\toverride.'"${kv%%:*} = $v"
     done
   fi
+  # The CP1500 (0764:0601) stops answering at the default 2 s poll and its data goes stale within minutes
+  # (Dec 25 2026: 145 s after start). Slower polling is the usual fix; plain pollonly made it worse.
+  cp_poll=$(opt NUT_CP1500_POLLINTERVAL); cp_poll=${cp_poll:-15}
+  cp_pollfreq=$(opt NUT_CP1500_POLLFREQ); cp_pollfreq=${cp_pollfreq:-60}
+  for v in "$cp_poll" "$cp_pollfreq"; do
+    [[ "$v" =~ ^[1-9][0-9]*$ ]] || { echo "error: NUT_CP1500_POLLINTERVAL / _POLLFREQ must be whole seconds, got '$v'" >&2; exit 1; }
+  done
   vult_user=$(need NUT_VULT_USER); vult_pass=$(need NUT_VULT_PASSWORD)
 fi
 
@@ -111,6 +118,8 @@ EOF
 	port = auto
 	vendorid = 0764
 	desc = "CyberPower CP1500PFCLCD (vult, larger loads)"
+	pollinterval = $cp_poll
+	pollfreq = $cp_pollfreq
 $cp_pin
 EOF
   [ -n "${cp_lb:-}" ] && printf '%s\n' "$cp_lb"
