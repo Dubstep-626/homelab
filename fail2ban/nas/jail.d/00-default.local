@@ -1,0 +1,14 @@
+# fail2ban on the NAS. Repo-managed: edit here, commit, then  sudo ./deploy.sh fail2ban && sudo docker restart fail2ban
+[DEFAULT]
+# Keep the address list the same as fail2ban/m920q. Never banned: this host, Docker's own networks, the lab's fixed LAN addresses, and the admin devices on Tailscale.
+# Everything else on the LAN can be banned.
+ignoreself = true
+ignoreip = 127.0.0.0/8 ::1 172.16.0.0/12
+           192.168.0.1 192.168.0.10 192.168.0.24 192.168.0.91 192.168.0.172
+           100.83.195.113 100.94.25.77 100.109.177.27
+           100.76.76.0 100.79.198.45
+           100.97.241.66 100.82.70.104 100.111.172.109
+#          Tailscale, by line: m920q nas pve / vult in Fedora, in Windows / iphone, thinkpad (Imp), pos-v2
+findtime = 10m
+maxretry = 5
+bantime  = 1h

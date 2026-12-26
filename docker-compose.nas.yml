@@ -71,11 +71,18 @@ services:
     cap_add:
       - NET_ADMIN
       - NET_RAW
+    environment:
+      - TZ=America/Chicago               # must match the NAS: see fail2ban/nas/jail.d/sshd.local
     volumes:
       - fail2ban-config:/data
-      # kept so any existing nginx jail doesn't fail on a missing logpath
-      - ./nginx/logs:/var/log/nginx:ro
+      - ./fail2ban/nas/jail.d:/data/jail.d:ro
       - /var/log:/var/log:ro
+    # The image's own check only pings the server, which stayed healthy with no jails at all.
+    healthcheck:
+      test: ["CMD-SHELL", "fail2ban-client status sshd"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
 
   # Container image updates: checked by the weekly lab report (host/lab-agent.sh) and applied only
   # after approval in Discord. Watchtower and Diun were removed (Dec 2026) as redundant.

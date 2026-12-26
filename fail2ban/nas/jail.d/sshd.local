@@ -1,0 +1,6 @@
+# UGOS writes auth.log. Its lines may carry no time zone, so the container's TZ must match the NAS or failures look hours old.
+[sshd]
+enabled = true
+backend = polling
+logpath = /var/log/auth.log
+chain = INPUT
