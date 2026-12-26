@@ -367,6 +367,16 @@ function trimToMitch(text, words, windows) {
   return out;
 }
 
+// Why this clip isn't accepted as Mitch, or null if it is. No score while the gate is on means the voice check failed
+// or timed out (over a minute of TV takes the CPU model more than its 10 s): then only the wake word gets through.
+function voiceReject(score, saidWake, clipS, gated) {
+  if (score === null) return gated && !saidWake ? `voice check gave no score (${clipS.toFixed(1)} s clip), wake word needed` : null;
+  const long = clipS >= LONG_CLIP_S;
+  const min = saidWake ? WAKE_SPEAKER_MIN : (long ? LONG_SPEAKER_MIN : SPEAKER_MIN);
+  if (score >= min) return null;
+  return `not Mitch's voice (${score} < ${min}${saidWake ? ', wake word' : long ? `, long clip ${clipS.toFixed(1)} s` : ''})`;
+}
+
 // Returns { cmd, wake } - cmd '' if only the wake word was said - or null to ignore.
 function extractCommand(text, score = null) {
   const t = text.trim();
@@ -466,10 +476,10 @@ async function handleUtterance(pcm) {
     if (heard.no_speech > NO_SPEECH_MAX || heard.logprob < LOGPROB_MIN) { log('ignored: low-confidence transcript'); return; }
     const saidWake = new RegExp(`\\b${WAKE}\\b`, 'i').test(text);
     const clipS = pcm.length / 192000;
-    const minScore = saidWake ? WAKE_SPEAKER_MIN : (clipS >= LONG_CLIP_S ? LONG_SPEAKER_MIN : SPEAKER_MIN);
-    if (score !== null && score < minScore) {
-      log(`ignored: not Mitch's voice (${score} < ${minScore}${saidWake ? ', wake word' : clipS >= LONG_CLIP_S ? `, long clip ${clipS.toFixed(1)} s` : ''})`);
-      noteForeign(text);
+    const rejected = voiceReject(score, saidWake, clipS, SPEAKER_GATE && voiceProfile.enrolled);
+    if (rejected) {
+      log(`ignored: ${rejected}`);
+      if (score !== null) noteForeign(text);
       return;
     }
     text = trimToMitch(text, heard.words, spk && spk.windows);
