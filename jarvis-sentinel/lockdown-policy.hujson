@@ -11,7 +11,7 @@
 		"x570":     "100.76.76.0",
 		"iphone":   "100.97.241.66",
 		"thinkpad": "100.82.70.104",
-		"pos":      "100.107.30.11",
+		"pos-v2":   "100.111.172.109",
 	},
 
 	"grants": [
@@ -21,8 +21,8 @@
 		{"src": ["m920q", "nas", "pve", "x570"], "dst": ["m920q", "nas", "pve", "x570"], "ip": ["*"]},
 		// Every device keeps DNS (AdGuard primary + secondary), so nothing breaks
 		{"src": ["autogroup:member"], "dst": ["m920q", "nas"], "ip": ["udp:53", "tcp:53"]},
-		// Work laptop (pos): SSH and the web dashboards on the M920q only
-		{"src": ["pos"], "dst": ["m920q"], "ip": ["tcp:22", "tcp:8080", "icmp:*"]},
+		// Small remote laptop (pos-v2): SSH and the web dashboards on the M920q only (HTTPS; 8080 = old *.lab.lan names)
+		{"src": ["pos-v2"], "dst": ["m920q"], "ip": ["tcp:22", "tcp:443", "tcp:8080", "icmp:*"]},
 		// tag:portable (CardputerZero): no access while locked down
 	],
 

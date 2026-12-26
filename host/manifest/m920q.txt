@@ -16,6 +16,7 @@ host/m920q/tailscale-exit-gro.sh        /usr/local/sbin/tailscale-exit-gro.sh   
 host/m920q/tailscale-exit-gro.service   /etc/systemd/system/tailscale-exit-gro.service       0644
 host/m920q/99-tailscale.conf            /etc/sysctl.d/99-tailscale.conf                      0644
 host/m920q/99-nonlocal-bind.conf        /etc/sysctl.d/99-nonlocal-bind.conf                  0644
+host/m920q/logrotate-nginx              /etc/logrotate.d/homelab-nginx                       0644
 host/m920q/iot/iot-firewall.sh          /usr/local/sbin/iot-firewall.sh                      0755
 host/m920q/iot/iot-firewall.service     /etc/systemd/system/iot-firewall.service             0644
 host/m920q/iot/interfaces-iot           /etc/network/interfaces.d/iot                        0644
