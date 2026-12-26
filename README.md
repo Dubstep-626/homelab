@@ -19,7 +19,8 @@ I built this to practice the unglamorous parts of running infrastructure: monito
 | Kubernetes nodes (planned) | Donated laptops (Inspiron 3552, 17" Lenovo, IdeaPad) | To be rebuilt as a small Kubernetes cluster |
 | Clients | ThinkPad (DeusImperator, Fedora), Q4OS laptop (POS) | Manage the lab over Tailscale |
 | Network | UniFi Dream Router 7 + Flex 2.5G switch + Flex Mini | UniFi data exported to Prometheus via unpoller |
-| Power | CyberPower SL700U UPS | USB to the NAS; NAS is the NUT primary, the M920q and Proxmox host are NUT secondaries. NAS, T430 and M920q on battery outlets; switches powered from the UPS's USB ports |
+| Power | CyberPower SL700U UPS | USB to the NAS; NAS is the NUT primary, the M920q and Proxmox host are NUT secondaries. NAS, M920q and the T430's first PSU on battery outlets; switches powered from the UPS's USB ports |
+| Power | CyberPower CP1500PFCLCD UPS | USB to the X570, which runs its own standalone NUT and shuts itself down. Also carries the desk and the T430's second PSU |
 | Cameras | 3x Tapo C110 (IoT VLAN) | Local RTSP/ONVIF into Scrypted (rebroadcast, no cloud needed) |
 
 ## Architecture
@@ -73,7 +74,7 @@ flowchart LR
   PVE --> PR
   CA -->|"Redfish / Proxmox API"| IDRAC
 
-  UPS[("CyberPower UPS")] -->|USB| NUT
+  UPS[("SL700U UPS")] -->|USB| NUT
   NUT -.->|secondary| PVE
   NUT -.->|secondary| LX
   KM -->|alerts| DC
@@ -160,7 +161,9 @@ Full architecture, rebuild steps, latency tuning and lessons learned: [docs/JARV
 - The script lists the remote to confirm the upload before pruning, keeps the newest 3, and has an `ERR` trap that logs failures.
 - A **push monitor in Uptime Kuma** expects a heartbeat every 8 days; a missed backup alerts Discord. `rclone.conf` is deliberately excluded from the archive. See [docs/RESTORE.md](docs/RESTORE.md).
 
-**UPS handling is a small sensor-to-alarm-to-action loop.** NUT's `NOTIFYCMD` writes a flag on `LOWBATT`/`FSD`/`SHUTDOWN`. A host-side systemd service polls the flag every 5 seconds (cron's 1-minute floor wastes too much of a ~2 minute runtime budget), waits 45 seconds so the Proxmox host can shut down first, then powers off the NAS. The M920q runs a stock `upsmon` as a secondary (`host/m920q/upsmon.conf.example`) and shuts itself down on low battery or a forced shutdown from the primary. It has a `DRY_RUN` switch for testing, and clears the flag before acting so a stale value can't cause a boot loop. The NUT image is pinned to an exact version because the USB driver is the one thing here I don't want to change under me.
+**Two UPSes, each watched by a machine it powers.** The SL700U reports to the NAS, the CP1500 to the X570. Both were on the NAS at first, but the second USB driver kept the first from starting, so the X570 now looks after its own (`host/x570/setup-cp1500.sh`): it shuts down below 40% charge or 5 minutes of runtime, and never cuts the UPS outlets, because the T430's second PSU is on them. Its NUT listens on localhost only; a timer hands the readings to node-exporter under the same metric names as the NAS's, so the alerts and weekly report cover both.
+
+**On the NAS, UPS handling is a small sensor-to-alarm-to-action loop.** NUT's `NOTIFYCMD` writes a flag on `LOWBATT`/`FSD`/`SHUTDOWN`. A host-side systemd service polls the flag every 5 seconds (cron's 1-minute floor wastes too much of a ~2 minute runtime budget), waits 45 seconds so the Proxmox host can shut down first, then powers off the NAS. The M920q runs a stock `upsmon` as a secondary (`host/m920q/upsmon.conf.example`) and shuts itself down on low battery or a forced shutdown from the primary. It has a `DRY_RUN` switch for testing, and clears the flag before acting so a stale value can't cause a boot loop. The NUT image is pinned to an exact version because the USB driver is the one thing here I don't want to change under me.
 
 **Storage health is monitored below the filesystem.** Scrutiny watches the NAS drive and, via `megaraid,N` passthrough, the seven drives behind the T430's PERC controller. A Kuma JSON-query monitor reads the controller's rollup health over Redfish, so a degraded array alerts even if the host OS looks fine.
 
@@ -208,7 +211,7 @@ jarvis-*/                          # Jarvis bot, voice, speech, sentinel, files
 netdata/ nut-server/ adguard/      # (NAS; adguard/ also on the M920q, runtime data, not committed)
 host/                              # systemd units + scripts on the NAS
 host/m920q/                        # backup timer, NUT client config, exit-node tuning
-host/x570/                         # Ollama, Kokoro GPU and firewall setup for the X570
+host/x570/                         # Ollama, Kokoro GPU, CP1500 NUT and firewall setup for the X570
 docs/JARVIS.md                     # Jarvis architecture, guardrails, rebuild
 docs/RESTORE.md                    # rebuild runbook
 ```

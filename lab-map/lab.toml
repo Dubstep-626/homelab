@@ -127,7 +127,7 @@ model  = "Dell PowerEdge T430"
 os     = "Proxmox VE 9"
 ip     = "192.168.0.10"
 link   = "2.5G · port 3"
-ups    = "PSU1 battery · PSU2 surge"
+ups    = "PSU1 SL700U · PSU2 CP1500"
 specs  = ["2× Xeon E5-2630 v3 · 16c/32t", "96 GB ECC", "PERC H730 · RAID 6 · 6× S3610 800 GB", "Exos X16 16 TB (bulk)"]
 probes = [{ port = 8006, label = "online" }]
 idle_label = "standby · powered on demand"
@@ -142,7 +142,7 @@ model  = "X570 build"
 os     = "Fedora 45 KDE / Windows 11 (games)"
 ip     = "192.168.0.24"
 link   = "2.5G · port 4"
-ups    = "none (moving to CP1500)"
+ups    = "CP1500 battery · own NUT"
 specs  = ["Ryzen 9 3900X · 12c/24t", "64 GB DDR4-3200", "RTX 4070 Super 12 GB (display · TTS · STT)", "RTX 5060 Ti 16 GB (LLM)", "12 TB storage"]
 probes = [{ port = 22, label = "Fedora" }, { port = 47989, label = "Windows · gaming mode" }, { port = 135, label = "Windows · gaming mode" }]
 idle_label = "asleep · Wake-on-LAN"
@@ -251,8 +251,8 @@ loads = ["NAS (NUT server)", "M920q", "T430 PSU1", "Flex switches (USB)"]
 
 [[ups]]
 name = "CyberPower CP1500PFCLCD"
-status = "planned"
-loads = ["deus-vult", "larger loads"]
+status = "active"
+loads = ["deus-vult (NUT, own USB)", "Desk", "T430 PSU2"]
 
 # ---------------------------------------------------------------- schedules
 [schedule]
@@ -270,7 +270,6 @@ jobs = [
 [roadmap]
 items = [
   { item = "Case swap → Phanteks Enthoo Pro 2 Server + 860 EVO 2 TB", status = "next" },
-  { item = "CP1500 UPS + NUT on deus-vult", status = "next" },
   { item = "Restore-test tracking in the weekly report", status = "next" },
   { item = "24 GB GPU for Jarvis (used 3090 / Titan RTX) via OCuLink", status = "evaluating" },
   { item = "T430 security range: isolated bridge, Kali vs Wazuh / Security Onion / OpenVAS", status = "planned" },
