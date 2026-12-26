@@ -22,6 +22,19 @@
     },
     {
       "parameters": {
+        "amount": 45
+      },
+      "id": "057ffd24-9704-52d6-a4a6-e14f89ff3fea",
+      "name": "Let exporters report in",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        770,
+        140
+      ]
+    },
+    {
+      "parameters": {
         "url": "http://prometheus:9090/api/v1/query",
         "sendQuery": true,
         "queryParameters": {
@@ -298,7 +311,7 @@
       "main": [
         [
           {
-            "node": "Prometheus: up",
+            "node": "Let exporters report in",
             "type": "main",
             "index": 0
           }
@@ -381,6 +394,17 @@
           }
         ],
         []
+      ]
+    },
+    "Let exporters report in": {
+      "main": [
+        [
+          {
+            "node": "Prometheus: up",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },
