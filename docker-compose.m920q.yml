@@ -79,18 +79,31 @@ services:
       - ./certbot/cloudflare.ini:/cloudflare.ini:ro
     entrypoint: ["/bin/sh", "-c", "trap exit TERM; while :; do certbot renew -q --dns-cloudflare --dns-cloudflare-credentials /cloudflare.ini --dns-cloudflare-propagation-seconds 30; sleep 12h & wait $${!}; done"]
 
+  # Jails live in fail2ban/m920q (ignoreip there keeps the admin devices from being banned).
   fail2ban:
-    image: crazymax/fail2ban:latest
+    image: crazymax/fail2ban:debian      # the Alpine :latest can't read the journal, and Debian 13 has no auth.log
     container_name: fail2ban
     restart: unless-stopped
     network_mode: host
     cap_add:
       - NET_ADMIN
       - NET_RAW
+    environment:
+      - TZ=America/Chicago
     volumes:
       - fail2ban-config:/data
+      - ./fail2ban/m920q/jail.d:/data/jail.d:ro
+      - ./fail2ban/m920q/filter.d:/data/filter.d:ro
       - ./nginx/logs:/var/log/nginx:ro
       - /var/log:/var/log:ro
+      - /run/log/journal:/run/log/journal:ro
+      - /etc/machine-id:/etc/machine-id:ro
+    # The image's own check only pings the server, which stayed healthy with no jails at all.
+    healthcheck:
+      test: ["CMD-SHELL", "fail2ban-client status sshd && fail2ban-client status authelia-login && fail2ban-client status nginx-botsearch"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
 
   # Container image updates: checked by the weekly lab report (host/lab-agent.sh) on every host and
   # applied only after approval in Discord. Watchtower and Diun were removed (Dec 2026) as redundant.

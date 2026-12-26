@@ -1,0 +1,16 @@
+# nginx runs in a container, so its traffic skips INPUT: ban in DOCKER-USER, on every published port.
+[authelia-login]
+enabled = true
+filter = authelia-login
+backend = polling
+logpath = /var/log/nginx/access.log
+banaction = %(banaction_allports)s
+chain = DOCKER-USER
+
+[nginx-botsearch]
+enabled = true
+backend = polling
+logpath = /var/log/nginx/access.log
+maxretry = 3
+banaction = %(banaction_allports)s
+chain = DOCKER-USER

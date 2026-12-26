@@ -132,7 +132,7 @@ Full architecture, rebuild steps, latency tuning and lessons learned: [docs/JARV
 
 | Group | Services | Purpose |
 |---|---|---|
-| Edge | nginx, AdGuard Home (primary + NAS replica, adguardhome-sync), Tailscale, fail2ban | Reverse proxy by hostname; tailnet-wide DNS filtering and `*.lab.lan` rewrites with failover; mesh VPN (the M920q is also a Tailscale exit node); intrusion banning |
+| Edge | nginx, AdGuard Home (primary + NAS replica, adguardhome-sync), Tailscale, fail2ban | Reverse proxy by hostname; tailnet-wide DNS filtering and `*.lab.lan` rewrites with failover; mesh VPN (the M920q is also a Tailscale exit node); fail2ban on the M920q bans repeated SSH and Authelia login failures and bot scans (`fail2ban/m920q/`) |
 | Monitoring | Prometheus (90 d retention), Grafana, Uptime Kuma, Netdata, cAdvisor, node-exporter, smartctl-exporter, Scrutiny, unpoller | Metrics, dashboards, uptime checks, drive health, UniFi stats |
 | Power | NUT server (pinned image), nut-exporter, host-side watcher | UPS telemetry and graceful shutdown |
 | Dashboard | Homepage | One front page with live widgets (Prometheus-backed, so tiles keep working when a host is off), plus Wake, Gaming mode and Lockdown tiles |

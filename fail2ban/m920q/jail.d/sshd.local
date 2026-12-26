@@ -1,0 +1,6 @@
+# Debian 13 has no auth.log: read the journal (needs the image's debian variant and the journal mounts).
+[sshd]
+enabled = true
+backend = systemd
+journalmatch = _SYSTEMD_UNIT=ssh.service
+chain = INPUT
