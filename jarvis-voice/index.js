@@ -367,14 +367,22 @@ function trimToMitch(text, words, windows) {
   return out;
 }
 
+// Seconds from the first word to the last. Clips also carry the pause before a turn ends (up to TURN_HOLD_MS), which
+// pushed a short question past LONG_CLIP_S. No word times: the clip length.
+function speechSeconds(words, clipS) {
+  if (!Array.isArray(words) || !words.length) return clipS;
+  const span = words[words.length - 1].e - words[0].s;
+  return span > 0 ? Math.min(span, clipS) : clipS;
+}
+
 // Why this clip isn't accepted as Mitch, or null if it is. No score while the gate is on means the voice check failed
 // or timed out (over a minute of TV takes the CPU model more than its 10 s): then only the wake word gets through.
-function voiceReject(score, saidWake, clipS, gated) {
+function voiceReject(score, saidWake, clipS, gated, speechS = clipS) {
   if (score === null) return gated && !saidWake ? `voice check gave no score (${clipS.toFixed(1)} s clip), wake word needed` : null;
-  const long = clipS >= LONG_CLIP_S;
+  const long = speechS >= LONG_CLIP_S;
   const min = saidWake ? WAKE_SPEAKER_MIN : (long ? LONG_SPEAKER_MIN : SPEAKER_MIN);
   if (score >= min) return null;
-  return `not Mitch's voice (${score} < ${min}${saidWake ? ', wake word' : long ? `, long clip ${clipS.toFixed(1)} s` : ''})`;
+  return `not Mitch's voice (${score} < ${min}${saidWake ? ', wake word' : long ? `, ${speechS.toFixed(1)} s of speech` : ''})`;
 }
 
 // Returns { cmd, wake } - cmd '' if only the wake word was said - or null to ignore.
@@ -476,7 +484,7 @@ async function handleUtterance(pcm) {
     if (heard.no_speech > NO_SPEECH_MAX || heard.logprob < LOGPROB_MIN) { log('ignored: low-confidence transcript'); return; }
     const saidWake = new RegExp(`\\b${WAKE}\\b`, 'i').test(text);
     const clipS = pcm.length / 192000;
-    const rejected = voiceReject(score, saidWake, clipS, SPEAKER_GATE && voiceProfile.enrolled);
+    const rejected = voiceReject(score, saidWake, clipS, SPEAKER_GATE && voiceProfile.enrolled, speechSeconds(heard.words, clipS));
     if (rejected) {
       log(`ignored: ${rejected}`);
       if (score !== null) noteForeign(text);

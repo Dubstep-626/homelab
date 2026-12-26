@@ -84,7 +84,7 @@ services:
       - REQUIRE_WAKE_WORD=false             # open mic, but only once a voice profile exists (else wake word still needed)
       - STT_URLS=http://192.168.0.24:8010,http://jarvis-speech:8000
       - SPEAKER_GATE=true
-      - SPEAKER_MIN=0.28                    # Dec 26, 44 samples: him 0.36-0.54 at the desk, 0.28-0.31 across the room; others up to 0.26
+      - SPEAKER_MIN=0.28                    # Dec 26, 44 samples: him 0.36-0.54 at the desk, 0.28-0.36 across the room. TV reaches 0.36 too: noisy mode + the bot's check cover that
       - WAKE_SPEAKER_MIN=0.25               # lower bar when he says "Jarvis"
       - TTS_ENGINE=kokoro
       - KOKORO_URLS=http://192.168.0.24:8880,http://kokoro:8880
