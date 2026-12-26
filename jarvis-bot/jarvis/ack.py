@@ -51,7 +51,8 @@ async def _say(on_ack, tm: dict, tool_names, loop):
     tm["acked"] = True
     line = pick(tool_names)
     secs = loop.time() - tm["start"]
-    tm["events"].append(f"ack: {','.join(tool_names)} at {secs:.1f}s")
+    # "notes", not "events": mining flags any turn with events as a likely miss, and an ack is normal
+    tm.setdefault("notes", []).append(f"ack: {','.join(tool_names)} at {secs:.1f}s")
     log.info("ack: %r (tools %s, %.1fs into the turn)", line, ",".join(tool_names), secs)
     try:
         await on_ack(line)

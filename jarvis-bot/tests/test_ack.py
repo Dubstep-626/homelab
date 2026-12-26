@@ -174,6 +174,15 @@ class AckTest(unittest.TestCase):
         asyncio.run(go())
         self.assertEqual(got, [])
 
+    def test_ack_is_not_flagged_as_a_miss(self):
+        """An ack goes to the exchange log as a note; only events put a turn in the weekly miss review."""
+        seen = {}
+        with mock.patch.object(mining, "record", lambda c, u, r, tm, t: seen.update(tm)):
+            _, acks, _, _ = self.run_turn(tool_s=0.4)
+        self.assertEqual(len(acks), 1)
+        self.assertEqual(seen["events"], [])
+        self.assertTrue(seen["notes"][0].startswith("ack: get_drives"))
+
     def test_lines_long_enough_for_own_clip(self):
         for lines in ack.LINES.values():
             for line in lines:

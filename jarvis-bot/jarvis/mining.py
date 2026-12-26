@@ -50,7 +50,7 @@ def record(channel_id: int, user_text: str, reply, tm: dict, total: float):
         entry = {"t": datetime.datetime.now(TZ).isoformat(timespec="seconds"), "ch": channel_id,
                  "src": tm.get("source", "text"), "text": user_text[:500],
                  "reply": (reply or "")[:800], "tools": tm.get("tools_used", []), "actions": called,
-                 "events": events, "rounds": tm.get("rounds", 0), "think": bool(tm.get("think")),
+                 "events": events, "notes": tm.get("notes", []), "rounds": tm.get("rounds", 0), "think": bool(tm.get("think")),
                  "secs": round(total, 1), "model_s": round(tm.get("model", 0.0), 1)}
         with open(EXCHANGE_LOG, "a") as f:
             f.write(json.dumps(entry) + "\n")
