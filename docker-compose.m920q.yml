@@ -213,6 +213,16 @@ services:
     command:
       - "--path.rootfs=/host"
 
+  # Avalon Nano 3S stats from its cgminer API (read commands only). Reserve this IP in UniFi.
+  miner-exporter:
+    build: ./miner-exporter
+    container_name: miner-exporter
+    restart: unless-stopped
+    networks:
+      - homelab
+    environment:
+      - MINER_HOST=192.168.0.235
+
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:latest
     container_name: cadvisor

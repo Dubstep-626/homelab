@@ -10,6 +10,7 @@ backup) calls POST /run. One run:
        targets     Prometheus `up == 0`
        drives      Scrutiny (NAS SMART) + iDRAC Redfish storage (PERC controller, array, disks)
        UPS         NUT exporter: status, charge, load, runtime, on-battery events this week
+       miner       Avalon Nano 3S via miner-exporter: hashrate, temps, power, rejects, share of the week reachable
        backups     systemd results of the backup units (via lab-agent)
        containers  Docker socket proxies on the M920q + NAS: stopped / unhealthy
        network     AdGuard primary + secondary, sentinel lockdown + last scan, Tailscale devices
@@ -419,6 +420,17 @@ async def c_aio():
     return [{"host": h, "device": dev, **v} for (h, dev), v in sorted(out.items())]
 
 
+async def c_miner():
+    """Avalon Nano 3S (miner-exporter): now plus 7-day figures. {} until the exporter has data."""
+    q = {"up": "avalon_up", "up7": "avg_over_time(avalon_up[7d])", "ths": 'avalon_hashrate_ths{window="15m"}',
+         "ths7": 'avg_over_time(avalon_hashrate_ths{window="15m"}[7d])', "watts": "avalon_power_watts",
+         "chip": 'avalon_temp_celsius{sensor="chip_avg"}', "chip7": 'max_over_time(avalon_temp_celsius{sensor="chip_max"}[7d])',
+         "acc7": "increase(avalon_accepted_shares_total[7d])", "rej7": "increase(avalon_rejected_shares_total[7d])",
+         "hw7": "increase(avalon_hardware_errors_total[7d])", "uptime": "avalon_uptime_seconds"}
+    res = await asyncio.gather(*(prom(v) for v in q.values()))
+    return {k: float(rows[0]["value"][1]) for k, rows in zip(q, res) if rows}
+
+
 async def c_idrac():
     """PERC health via Redfish (read-only iDRAC user). Handles iDRAC8's old and new storage layouts."""
     def g(p):
@@ -824,6 +836,19 @@ def build(r):
     if r["ups"] is not None and POWER_UPS not in r["ups"]:
         attn.append(f"UPS {UPS_NAMES[POWER_UPS]} not reporting to Prometheus")
 
+    m = r.get("miner") or {}
+    if m:
+        up7 = m.get("up7", 0) * 100
+        shares = m.get("acc7", 0) + m.get("rej7", 0)
+        tail = f"7d: {m.get('ths7', 0):.1f} TH/s avg, reachable {up7:.0f}%"
+        if m.get("up"):
+            L(f"\n**Miner** {m.get('ths', 0):.1f} TH/s · {f0(m.get('watts'), ' W')} · chips {f0(m.get('chip'), '°C')} "
+              f"(7d peak {f0(m.get('chip7'), '°C')}) · up {m.get('uptime', 0) / 86400:.1f} d · {tail}, "
+              f"{100 * m.get('rej7', 0) / shares if shares else 0:.2f}% rejected, {f0(m.get('hw7', 0))} hardware errors")
+        else:
+            L(f"\n**Miner** ❌ not answering · {tail}")
+            attn.append("Avalon miner not answering")
+
     L("\n**Backups**")
     for h, a in (r["agents"] or {}).items():
         for b in a.get("backups", []):
@@ -933,12 +958,12 @@ async def run_report(do_lab=True, post=True):
         except Exception as e:
             errors.append(f"Lab Up: {e}")
     pnow = await safe("power", power(), errors) or {}
-    keys = ["hosts", "targets", "ups", "scrutiny", "raid", "aio", "idrac", "containers", "adguard", "sentinel", "tailscale", "agents",
+    keys = ["hosts", "targets", "ups", "scrutiny", "raid", "aio", "miner", "idrac", "containers", "adguard", "sentinel", "tailscale", "agents",
             "services"]
     vals = await asyncio.gather(
         safe("hosts", c_hosts(), errors), safe("targets", c_targets(), errors), safe("ups", c_ups(), errors),
         safe("scrutiny", c_scrutiny(), errors), safe("raid", c_raid(), errors),
-        safe("aio", c_aio(), errors),
+        safe("aio", c_aio(), errors), safe("miner", c_miner(), errors),
         safe("idrac", c_idrac(), errors) if pnow.get("t430") else asyncio.sleep(0),
         safe("containers", c_containers(), errors), safe("adguard", c_adguard(), errors),
         safe("sentinel", c_sentinel(), errors), safe("tailscale", c_tailscale(), errors),

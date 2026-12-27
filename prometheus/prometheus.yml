@@ -33,6 +33,13 @@ scrape_configs:
     static_configs:
       - targets: ["unpoller:9130"]
 
+  # Avalon Nano 3S on Wi-Fi. A scrape can take up to 12 s when the miner isn't answering (two tries per query).
+  - job_name: "miner-exporter"
+    scrape_interval: 30s
+    scrape_timeout: 15s
+    static_configs:
+      - targets: ["miner-exporter:9402"]
+
   # --- DXP2800 NAS (exporters published on its LAN IP) ---
   - job_name: "node-exporter-nas"
     static_configs:
