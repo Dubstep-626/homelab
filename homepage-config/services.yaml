@@ -373,6 +373,64 @@
                 format: float
                 suffix: "%"
 
+    - Avalon Miner:
+        description: Avalon Nano 3S - 15 min hashrate, chip temp + power via miner-exporter -> Prometheus
+        icon: mdi-bitcoin
+        widgets:
+          - type: customapi
+            url: http://prometheus:9090/api/v1/query?query=sum(max_over_time(avalon_up%5B5m%5D))%20or%20vector(0)
+            refreshInterval: 30000
+            mappings:
+              - field:
+                  data:
+                    result:
+                      0:
+                        value: 1
+                label: Miner
+                remap:
+                  - value: "1"
+                    to: Up
+                  - value: "0"
+                    to: Down
+                  - any: true
+                    to: Unknown
+          - type: customapi
+            url: http://prometheus:9090/api/v1/query?query=round(sum(last_over_time(avalon_hashrate_ths%7Bwindow%3D%2215m%22%7D%5B5m%5D))%2C%200.01)%20or%20vector(0)
+            refreshInterval: 30000
+            mappings:
+              - field:
+                  data:
+                    result:
+                      0:
+                        value: 1
+                label: Hashrate
+                format: float
+                suffix: " TH/s"
+          - type: customapi
+            url: http://prometheus:9090/api/v1/query?query=sum(last_over_time(avalon_temp_celsius%7Bsensor%3D%22chip_avg%22%7D%5B5m%5D))%20%2A%209%20%2F%205%20%2B%2032%20or%20vector(0)
+            refreshInterval: 30000
+            mappings:
+              - field:
+                  data:
+                    result:
+                      0:
+                        value: 1
+                label: Chips
+                format: float
+                suffix: "°F"
+          - type: customapi
+            url: http://prometheus:9090/api/v1/query?query=sum(last_over_time(avalon_power_watts%5B5m%5D))%20or%20vector(0)
+            refreshInterval: 30000
+            mappings:
+              - field:
+                  data:
+                    result:
+                      0:
+                        value: 1
+                label: Power
+                format: float
+                suffix: " W"
+
 - Network:
     - AdGuard Home (M920q):
         href: https://adguard.lab.mitchthedubs.com
