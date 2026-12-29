@@ -51,7 +51,7 @@
    "gridPos": {
     "x": 0,
     "y": 2,
-    "w": 18,
+    "w": 11,
     "h": 8
    },
    "targets": [
@@ -114,17 +114,17 @@
    "id": 2
   },
   {
-   "type": "stat",
-   "title": "Clients online",
+   "type": "bargauge",
+   "title": "Busiest devices now",
    "datasource": {
     "type": "prometheus",
     "uid": "PBFA97CFB590B2093"
    },
    "gridPos": {
-    "x": 18,
+    "x": 11,
     "y": 2,
-    "w": 6,
-    "h": 4
+    "w": 7,
+    "h": 8
    },
    "targets": [
     {
@@ -133,8 +133,8 @@
       "uid": "PBFA97CFB590B2093"
      },
      "refId": "A",
-     "expr": "count(count by (mac) (unpoller_client_uptime_seconds))",
-     "legendFormat": "__auto",
+     "expr": "topk(6, sum by (name) (8 * (unpoller_client_receive_rate_bytes + unpoller_client_transmit_rate_bytes)))",
+     "legendFormat": "{{name}}",
      "instant": true,
      "range": false,
      "editorMode": "code"
@@ -142,6 +142,9 @@
    ],
    "fieldConfig": {
     "defaults": {
+     "unit": "bps",
+     "min": 0,
+     "decimals": 1,
      "color": {
       "mode": "thresholds"
      },
@@ -165,29 +168,31 @@
      "fields": "",
      "values": false
     },
-    "colorMode": "value",
-    "graphMode": "none",
-    "justifyMode": "center",
-    "textMode": "auto",
-    "orientation": "auto",
+    "displayMode": "basic",
+    "orientation": "horizontal",
+    "showUnfilled": true,
+    "valueMode": "color",
+    "namePlacement": "left",
+    "sizing": "auto",
     "text": {
-     "valueSize": 40
+     "titleSize": 18,
+     "valueSize": 20
     }
    },
    "id": 3
   },
   {
    "type": "stat",
-   "title": "Internet latency",
+   "title": "",
    "datasource": {
     "type": "prometheus",
     "uid": "PBFA97CFB590B2093"
    },
    "gridPos": {
     "x": 18,
-    "y": 6,
+    "y": 2,
     "w": 6,
-    "h": 4
+    "h": 8
    },
    "targets": [
     {
@@ -196,10 +201,58 @@
       "uid": "PBFA97CFB590B2093"
      },
      "refId": "A",
+     "expr": "count(count by (mac) (unpoller_client_uptime_seconds))",
+     "legendFormat": "Clients",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "B",
      "expr": "max(unpoller_device_uplink_latency_seconds > 0)",
-     "legendFormat": "__auto",
-     "instant": true,
-     "range": false,
+     "legendFormat": "Latency",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "C",
+     "expr": "sum(increase(unpoller_device_wan_receive_bytes_total[1d]))",
+     "legendFormat": "Down, 24 h",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "D",
+     "expr": "sum(increase(unpoller_device_wan_transmit_bytes_total[1d]))",
+     "legendFormat": "Up, 24 h",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "E",
+     "expr": "max(unpoller_device_uplink_uptime_seconds)",
+     "legendFormat": "Router up",
+     "instant": false,
+     "range": true,
      "editorMode": "code"
     }
    ],
@@ -214,20 +267,156 @@
        {
         "color": "#73BF69",
         "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Clients"
+      },
+      "properties": [
+       {
+        "id": "decimals",
+        "value": 0
        },
        {
-        "color": "#FADE2A",
-        "value": 0.05
-       },
-       {
-        "color": "#F2495C",
-        "value": 0.1
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
        }
       ]
      },
-     "unit": "s"
-    },
-    "overrides": []
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Latency"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 0.05
+          },
+          {
+           "color": "#F2495C",
+           "value": 0.1
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Down, 24 h"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "decbytes"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Up, 24 h"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "decbytes"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Router up"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "dtdurations"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
    },
    "options": {
     "reduceOptions": {
@@ -238,13 +427,11 @@
      "values": false
     },
     "colorMode": "value",
-    "graphMode": "none",
-    "justifyMode": "center",
-    "textMode": "auto",
-    "orientation": "auto",
-    "text": {
-     "valueSize": 36
-    }
+    "graphMode": "area",
+    "justifyMode": "auto",
+    "textMode": "value_and_name",
+    "orientation": "horizontal",
+    "wideLayout": true
    },
    "id": 4
   },
@@ -412,7 +599,7 @@
    "gridPos": {
     "x": 12,
     "y": 14,
-    "w": 6,
+    "w": 4,
     "h": 4
    },
    "targets": [
@@ -464,7 +651,7 @@
     "textMode": "auto",
     "orientation": "auto",
     "text": {
-     "valueSize": 36
+     "valueSize": 34
     }
    },
    "id": 7
@@ -477,9 +664,9 @@
     "uid": "PBFA97CFB590B2093"
    },
    "gridPos": {
-    "x": 18,
+    "x": 16,
     "y": 14,
-    "w": 6,
+    "w": 4,
     "h": 4
    },
    "targets": [
@@ -551,10 +738,75 @@
     "textMode": "auto",
     "orientation": "auto",
     "text": {
-     "valueSize": 36
+     "valueSize": 30
     }
    },
    "id": 8
+  },
+  {
+   "type": "stat",
+   "title": "NAS space free",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 20,
+    "y": 14,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "max(node_filesystem_avail_bytes{job=\"node-exporter-nas\",mountpoint=\"/volume1\"})",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#5794F2",
+        "value": null
+       }
+      ]
+     },
+     "unit": "decbytes",
+     "decimals": 1
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "justifyMode": "center",
+    "textMode": "auto",
+    "orientation": "auto",
+    "text": {
+     "valueSize": 30
+    }
+   },
+   "id": 9
   }
  ]
 }

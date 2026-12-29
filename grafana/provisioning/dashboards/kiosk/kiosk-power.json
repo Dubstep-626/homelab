@@ -52,7 +52,7 @@
     "x": 0,
     "y": 2,
     "w": 8,
-    "h": 3
+    "h": 2
    },
    "targets": [
     {
@@ -121,7 +121,7 @@
     "textMode": "auto",
     "orientation": "auto",
     "text": {
-     "valueSize": 32
+     "valueSize": 26
     }
    },
    "id": 2
@@ -135,9 +135,9 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 5,
-    "w": 4,
-    "h": 5
+    "y": 4,
+    "w": 3,
+    "h": 7
    },
    "targets": [
     {
@@ -202,10 +202,10 @@
     "uid": "PBFA97CFB590B2093"
    },
    "gridPos": {
-    "x": 4,
-    "y": 5,
-    "w": 4,
-    "h": 5
+    "x": 3,
+    "y": 4,
+    "w": 5,
+    "h": 7
    },
    "targets": [
     {
@@ -216,8 +216,8 @@
      "refId": "A",
      "expr": "network_ups_tools_ups_load{ups=\"cyberpower\"}",
      "legendFormat": "Load",
-     "instant": true,
-     "range": false,
+     "instant": false,
+     "range": true,
      "editorMode": "code"
     },
     {
@@ -227,9 +227,45 @@
      },
      "refId": "B",
      "expr": "network_ups_tools_battery_runtime{ups=\"cyberpower\"}",
-     "legendFormat": "Runtime",
-     "instant": true,
-     "range": false,
+     "legendFormat": "Runtime left",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "C",
+     "expr": "network_ups_tools_input_voltage{ups=\"cyberpower\"}",
+     "legendFormat": "Wall voltage",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "D",
+     "expr": "network_ups_tools_battery_voltage{ups=\"cyberpower\"}",
+     "legendFormat": "Battery voltage",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "E",
+     "expr": "ceil(changes(network_ups_tools_ups_status{flag=\"OB\",ups=\"cyberpower\"}[7d]) / 2)",
+     "legendFormat": "Outages, 7 days",
+     "instant": false,
+     "range": true,
      "editorMode": "code"
     }
    ],
@@ -260,6 +296,18 @@
         "value": "percent"
        },
        {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
         "id": "thresholds",
         "value": {
          "mode": "absolute",
@@ -284,7 +332,7 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "Runtime"
+       "options": "Runtime left"
       },
       "properties": [
        {
@@ -316,6 +364,106 @@
         }
        }
       ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Wall voltage"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "volt"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#F2495C",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 106
+          },
+          {
+           "color": "#73BF69",
+           "value": 110
+          },
+          {
+           "color": "#FADE2A",
+           "value": 127
+          },
+          {
+           "color": "#F2495C",
+           "value": 132
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Battery voltage"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "volt"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Outages, 7 days"
+      },
+      "properties": [
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 1
+          }
+         ]
+        }
+       }
+      ]
      }
     ]
    },
@@ -328,10 +476,11 @@
      "values": false
     },
     "colorMode": "value",
-    "graphMode": "none",
-    "justifyMode": "center",
+    "graphMode": "area",
+    "justifyMode": "auto",
     "textMode": "value_and_name",
-    "orientation": "horizontal"
+    "orientation": "horizontal",
+    "wideLayout": true
    },
    "id": 4
   },
@@ -346,7 +495,7 @@
     "x": 8,
     "y": 2,
     "w": 8,
-    "h": 3
+    "h": 2
    },
    "targets": [
     {
@@ -415,7 +564,7 @@
     "textMode": "auto",
     "orientation": "auto",
     "text": {
-     "valueSize": 32
+     "valueSize": 26
     }
    },
    "id": 5
@@ -429,9 +578,9 @@
    },
    "gridPos": {
     "x": 8,
-    "y": 5,
-    "w": 4,
-    "h": 5
+    "y": 4,
+    "w": 3,
+    "h": 7
    },
    "targets": [
     {
@@ -496,10 +645,10 @@
     "uid": "PBFA97CFB590B2093"
    },
    "gridPos": {
-    "x": 12,
-    "y": 5,
-    "w": 4,
-    "h": 5
+    "x": 11,
+    "y": 4,
+    "w": 5,
+    "h": 7
    },
    "targets": [
     {
@@ -510,8 +659,8 @@
      "refId": "A",
      "expr": "network_ups_tools_ups_load{ups=\"cp1500\"}",
      "legendFormat": "Load",
-     "instant": true,
-     "range": false,
+     "instant": false,
+     "range": true,
      "editorMode": "code"
     },
     {
@@ -521,9 +670,45 @@
      },
      "refId": "B",
      "expr": "network_ups_tools_battery_runtime{ups=\"cp1500\"}",
-     "legendFormat": "Runtime",
-     "instant": true,
-     "range": false,
+     "legendFormat": "Runtime left",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "C",
+     "expr": "network_ups_tools_input_voltage{ups=\"cp1500\"}",
+     "legendFormat": "Wall voltage",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "D",
+     "expr": "network_ups_tools_battery_voltage{ups=\"cp1500\"}",
+     "legendFormat": "Battery voltage",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "E",
+     "expr": "ceil(changes(network_ups_tools_ups_status{flag=\"OB\",ups=\"cp1500\"}[7d]) / 2)",
+     "legendFormat": "Outages, 7 days",
+     "instant": false,
+     "range": true,
      "editorMode": "code"
     }
    ],
@@ -554,6 +739,18 @@
         "value": "percent"
        },
        {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
         "id": "thresholds",
         "value": {
          "mode": "absolute",
@@ -578,7 +775,7 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "Runtime"
+       "options": "Runtime left"
       },
       "properties": [
        {
@@ -610,6 +807,106 @@
         }
        }
       ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Wall voltage"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "volt"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#F2495C",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 106
+          },
+          {
+           "color": "#73BF69",
+           "value": 110
+          },
+          {
+           "color": "#FADE2A",
+           "value": 127
+          },
+          {
+           "color": "#F2495C",
+           "value": 132
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Battery voltage"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "volt"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Outages, 7 days"
+      },
+      "properties": [
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 1
+          }
+         ]
+        }
+       }
+      ]
      }
     ]
    },
@@ -622,10 +919,11 @@
      "values": false
     },
     "colorMode": "value",
-    "graphMode": "none",
-    "justifyMode": "center",
+    "graphMode": "area",
+    "justifyMode": "auto",
     "textMode": "value_and_name",
-    "orientation": "horizontal"
+    "orientation": "horizontal",
+    "wideLayout": true
    },
    "id": 7
   },
@@ -640,7 +938,7 @@
     "x": 16,
     "y": 2,
     "w": 8,
-    "h": 3
+    "h": 2
    },
    "targets": [
     {
@@ -704,7 +1002,7 @@
     "textMode": "auto",
     "orientation": "auto",
     "text": {
-     "valueSize": 32
+     "valueSize": 26
     }
    },
    "id": 8
@@ -718,9 +1016,9 @@
    },
    "gridPos": {
     "x": 16,
-    "y": 5,
-    "w": 8,
-    "h": 5
+    "y": 4,
+    "w": 4,
+    "h": 7
    },
    "targets": [
     {
@@ -731,8 +1029,8 @@
      "refId": "A",
      "expr": "last_over_time(avalon_hashrate_ths{window=\"15m\"}[5m])",
      "legendFormat": "Hashrate",
-     "instant": true,
-     "range": false,
+     "instant": false,
+     "range": true,
      "editorMode": "code"
     },
     {
@@ -743,8 +1041,8 @@
      "refId": "B",
      "expr": "last_over_time(avalon_temp_celsius{sensor=\"chip_avg\"}[5m]) * 9 / 5 + 32",
      "legendFormat": "Chips",
-     "instant": true,
-     "range": false,
+     "instant": false,
+     "range": true,
      "editorMode": "code"
     },
     {
@@ -755,8 +1053,8 @@
      "refId": "C",
      "expr": "last_over_time(avalon_power_watts[5m])",
      "legendFormat": "Power",
-     "instant": true,
-     "range": false,
+     "instant": false,
+     "range": true,
      "editorMode": "code"
     },
     {
@@ -765,10 +1063,10 @@
       "uid": "PBFA97CFB590B2093"
      },
      "refId": "D",
-     "expr": "100 * increase(avalon_rejected_shares_total[1d]) / (increase(avalon_accepted_shares_total[1d]) + increase(avalon_rejected_shares_total[1d]))",
-     "legendFormat": "Rejected, 24 h",
-     "instant": true,
-     "range": false,
+     "expr": "last_over_time(avalon_fan_rpm[5m])",
+     "legendFormat": "Fan",
+     "instant": false,
+     "range": true,
      "editorMode": "code"
     }
    ],
@@ -865,6 +1163,172 @@
        {
         "id": "decimals",
         "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Fan"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "rotrpm"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "justifyMode": "auto",
+    "textMode": "value_and_name",
+    "orientation": "horizontal",
+    "wideLayout": true
+   },
+   "id": 9
+  },
+  {
+   "type": "stat",
+   "title": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 20,
+    "y": 4,
+    "w": 4,
+    "h": 7
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "increase(avalon_accepted_shares_total[1d])",
+     "legendFormat": "Shares, 24 h",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "B",
+     "expr": "100 * increase(avalon_rejected_shares_total[1d]) / (increase(avalon_accepted_shares_total[1d]) + increase(avalon_rejected_shares_total[1d]))",
+     "legendFormat": "Rejected, 24 h",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "C",
+     "expr": "last_over_time(avalon_pool_ping_ms[5m])",
+     "legendFormat": "Pool ping",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "D",
+     "expr": "last_over_time(avalon_uptime_seconds[5m])",
+     "legendFormat": "Up",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Shares, 24 h"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "short"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
        }
       ]
      },
@@ -903,6 +1367,70 @@
         }
        }
       ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Pool ping"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 200
+          },
+          {
+           "color": "#F2495C",
+           "value": 500
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Up"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "dtdurations"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
+       }
+      ]
      }
     ]
    },
@@ -915,12 +1443,13 @@
      "values": false
     },
     "colorMode": "value",
-    "graphMode": "none",
-    "justifyMode": "center",
+    "graphMode": "area",
+    "justifyMode": "auto",
     "textMode": "value_and_name",
-    "orientation": "auto"
+    "orientation": "horizontal",
+    "wideLayout": true
    },
-   "id": 9
+   "id": 10
   },
   {
    "type": "timeseries",
@@ -931,9 +1460,9 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 10,
+    "y": 11,
     "w": 12,
-    "h": 8
+    "h": 7
    },
    "targets": [
     {
@@ -993,7 +1522,7 @@
      "sort": "none"
     }
    },
-   "id": 10
+   "id": 11
   },
   {
    "type": "timeseries",
@@ -1004,9 +1533,9 @@
    },
    "gridPos": {
     "x": 12,
-    "y": 10,
+    "y": 11,
     "w": 12,
-    "h": 8
+    "h": 7
    },
    "targets": [
     {
@@ -1054,7 +1583,7 @@
      "sort": "none"
     }
    },
-   "id": 11
+   "id": 12
   }
  ]
 }

@@ -43,7 +43,7 @@
   },
   {
    "type": "stat",
-   "title": "M920q",
+   "title": "M920q uptime",
    "datasource": {
     "type": "prometheus",
     "uid": "PBFA97CFB590B2093"
@@ -52,7 +52,7 @@
     "x": 0,
     "y": 2,
     "w": 6,
-    "h": 3
+    "h": 2
    },
    "targets": [
     {
@@ -61,7 +61,7 @@
       "uid": "PBFA97CFB590B2093"
      },
      "refId": "A",
-     "expr": "sum(up{job=\"node-exporter-m920q\"}) or vector(0)",
+     "expr": "sum(time() - node_boot_time_seconds{job=\"node-exporter-m920q\"}) or vector(0)",
      "legendFormat": "__auto",
      "instant": true,
      "range": false,
@@ -77,11 +77,17 @@
       "mode": "absolute",
       "steps": [
        {
-        "color": "#73BF69",
+        "color": "#F2495C",
         "value": null
+       },
+       {
+        "color": "#73BF69",
+        "value": 1
        }
       ]
      },
+     "unit": "dtdurations",
+     "decimals": 0,
      "mappings": [
       {
        "type": "value",
@@ -90,11 +96,6 @@
          "text": "DOWN",
          "color": "#F2495C",
          "index": 0
-        },
-        "1": {
-         "text": "Up",
-         "color": "#73BF69",
-         "index": 1
         }
        }
       }
@@ -116,14 +117,14 @@
     "textMode": "auto",
     "orientation": "auto",
     "text": {
-     "valueSize": 34
+     "valueSize": 26
     }
    },
    "id": 2
   },
   {
    "type": "stat",
-   "title": "NAS",
+   "title": "NAS uptime",
    "datasource": {
     "type": "prometheus",
     "uid": "PBFA97CFB590B2093"
@@ -132,7 +133,7 @@
     "x": 6,
     "y": 2,
     "w": 6,
-    "h": 3
+    "h": 2
    },
    "targets": [
     {
@@ -141,7 +142,7 @@
       "uid": "PBFA97CFB590B2093"
      },
      "refId": "A",
-     "expr": "sum(up{job=\"node-exporter-nas\"}) or vector(0)",
+     "expr": "sum(time() - node_boot_time_seconds{job=\"node-exporter-nas\"}) or vector(0)",
      "legendFormat": "__auto",
      "instant": true,
      "range": false,
@@ -157,11 +158,17 @@
       "mode": "absolute",
       "steps": [
        {
-        "color": "#73BF69",
+        "color": "#F2495C",
         "value": null
+       },
+       {
+        "color": "#73BF69",
+        "value": 1
        }
       ]
      },
+     "unit": "dtdurations",
+     "decimals": 0,
      "mappings": [
       {
        "type": "value",
@@ -170,11 +177,6 @@
          "text": "DOWN",
          "color": "#F2495C",
          "index": 0
-        },
-        "1": {
-         "text": "Up",
-         "color": "#73BF69",
-         "index": 1
         }
        }
       }
@@ -196,14 +198,14 @@
     "textMode": "auto",
     "orientation": "auto",
     "text": {
-     "valueSize": 34
+     "valueSize": 26
     }
    },
    "id": 3
   },
   {
    "type": "stat",
-   "title": "vult (X570)",
+   "title": "vult (X570) uptime",
    "datasource": {
     "type": "prometheus",
     "uid": "PBFA97CFB590B2093"
@@ -212,7 +214,7 @@
     "x": 12,
     "y": 2,
     "w": 6,
-    "h": 3
+    "h": 2
    },
    "targets": [
     {
@@ -221,7 +223,7 @@
       "uid": "PBFA97CFB590B2093"
      },
      "refId": "A",
-     "expr": "sum(up{job=\"node-exporter-x570\"}) or vector(0)",
+     "expr": "sum(time() - node_boot_time_seconds{job=\"node-exporter-x570\"}) or vector(0)",
      "legendFormat": "__auto",
      "instant": true,
      "range": false,
@@ -237,11 +239,17 @@
       "mode": "absolute",
       "steps": [
        {
-        "color": "#73BF69",
+        "color": "#6E7681",
         "value": null
+       },
+       {
+        "color": "#73BF69",
+        "value": 1
        }
       ]
      },
+     "unit": "dtdurations",
+     "decimals": 0,
      "mappings": [
       {
        "type": "value",
@@ -250,11 +258,6 @@
          "text": "Off",
          "color": "#6E7681",
          "index": 0
-        },
-        "1": {
-         "text": "Up",
-         "color": "#73BF69",
-         "index": 1
         }
        }
       }
@@ -276,14 +279,14 @@
     "textMode": "auto",
     "orientation": "auto",
     "text": {
-     "valueSize": 34
+     "valueSize": 26
     }
    },
    "id": 4
   },
   {
    "type": "stat",
-   "title": "pve (T430)",
+   "title": "pve (T430) uptime",
    "datasource": {
     "type": "prometheus",
     "uid": "PBFA97CFB590B2093"
@@ -292,7 +295,7 @@
     "x": 18,
     "y": 2,
     "w": 6,
-    "h": 3
+    "h": 2
    },
    "targets": [
     {
@@ -301,7 +304,7 @@
       "uid": "PBFA97CFB590B2093"
      },
      "refId": "A",
-     "expr": "sum(up{job=\"node-exporter-t430\"}) or vector(0)",
+     "expr": "sum(time() - node_boot_time_seconds{job=\"node-exporter-t430\"}) or vector(0)",
      "legendFormat": "__auto",
      "instant": true,
      "range": false,
@@ -317,11 +320,17 @@
       "mode": "absolute",
       "steps": [
        {
-        "color": "#73BF69",
+        "color": "#6E7681",
         "value": null
+       },
+       {
+        "color": "#73BF69",
+        "value": 1
        }
       ]
      },
+     "unit": "dtdurations",
+     "decimals": 0,
      "mappings": [
       {
        "type": "value",
@@ -330,11 +339,6 @@
          "text": "Off",
          "color": "#6E7681",
          "index": 0
-        },
-        "1": {
-         "text": "Up",
-         "color": "#73BF69",
-         "index": 1
         }
        }
       }
@@ -356,23 +360,23 @@
     "textMode": "auto",
     "orientation": "auto",
     "text": {
-     "valueSize": 34
+     "valueSize": 26
     }
    },
    "id": 5
   },
   {
-   "type": "bargauge",
-   "title": "CPU",
+   "type": "stat",
+   "title": "",
    "datasource": {
     "type": "prometheus",
     "uid": "PBFA97CFB590B2093"
    },
    "gridPos": {
     "x": 0,
-    "y": 5,
-    "w": 8,
-    "h": 6
+    "y": 4,
+    "w": 6,
+    "h": 8
    },
    "targets": [
     {
@@ -381,19 +385,75 @@
       "uid": "PBFA97CFB590B2093"
      },
      "refId": "A",
-     "expr": "label_replace(label_replace(100 * (1 - avg by (host) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))), \"host\", \"vult\", \"host\", \"x570\"), \"host\", \"pve\", \"host\", \"t430\")",
-     "legendFormat": "{{host}}",
-     "instant": true,
-     "range": false,
+     "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{job=\"node-exporter-m920q\",mode=\"idle\"}[2m])))",
+     "legendFormat": "CPU",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "B",
+     "expr": "max(100 * (1 - node_memory_MemAvailable_bytes{job=\"node-exporter-m920q\"} / node_memory_MemTotal_bytes{job=\"node-exporter-m920q\"}))",
+     "legendFormat": "Memory",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "C",
+     "expr": "max((node_hwmon_temp_celsius{job=\"node-exporter-m920q\"} < 120) * on (instance, chip) group_left() node_hwmon_chip_names{chip_name=~\"k10temp|coretemp|zenpower|nvme|drivetemp|asusec|amdgpu|acpitz\"}) * 9 / 5 + 32",
+     "legendFormat": "Hottest",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "D",
+     "expr": "max(100 * (1 - node_filesystem_avail_bytes{job=\"node-exporter-m920q\",mountpoint=\"/\"} / node_filesystem_size_bytes{job=\"node-exporter-m920q\",mountpoint=\"/\"}))",
+     "legendFormat": "Disk /",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "E",
+     "expr": "8 * sum(rate(node_network_receive_bytes_total{job=\"node-exporter-m920q\",device=~\"(en|eth|nic)[^.]*\"}[2m]) + rate(node_network_transmit_bytes_total{job=\"node-exporter-m920q\",device=~\"(en|eth|nic)[^.]*\"}[2m]))",
+     "legendFormat": "Network",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "F",
+     "expr": "count(count by (name) (container_last_seen{job=\"cadvisor-m920q\",name!=\"\"} > time() - 120))",
+     "legendFormat": "Containers",
+     "instant": false,
+     "range": true,
      "editorMode": "code"
     }
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "percent",
-     "min": 0,
-     "max": 100,
-     "decimals": 0,
      "color": {
       "mode": "thresholds"
      },
@@ -403,19 +463,232 @@
        {
         "color": "#73BF69",
         "value": null
-       },
-       {
-        "color": "#FADE2A",
-        "value": 75
-       },
-       {
-        "color": "#F2495C",
-        "value": 90
        }
       ]
      }
     },
-    "overrides": []
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "CPU"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 75
+          },
+          {
+           "color": "#F2495C",
+           "value": 90
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Memory"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 75
+          },
+          {
+           "color": "#F2495C",
+           "value": 90
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Hottest"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "fahrenheit"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 167
+          },
+          {
+           "color": "#F2495C",
+           "value": 185
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Disk /"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 75
+          },
+          {
+           "color": "#F2495C",
+           "value": 85
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Network"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bps"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Containers"
+      },
+      "properties": [
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
    },
    "options": {
     "reduceOptions": {
@@ -425,31 +698,27 @@
      "fields": "",
      "values": false
     },
-    "displayMode": "basic",
+    "colorMode": "value",
+    "graphMode": "area",
+    "justifyMode": "auto",
+    "textMode": "value_and_name",
     "orientation": "horizontal",
-    "showUnfilled": true,
-    "valueMode": "color",
-    "namePlacement": "left",
-    "sizing": "auto",
-    "text": {
-     "titleSize": 18,
-     "valueSize": 20
-    }
+    "wideLayout": true
    },
    "id": 6
   },
   {
-   "type": "bargauge",
-   "title": "Memory",
+   "type": "stat",
+   "title": "",
    "datasource": {
     "type": "prometheus",
     "uid": "PBFA97CFB590B2093"
    },
    "gridPos": {
-    "x": 8,
-    "y": 5,
-    "w": 8,
-    "h": 6
+    "x": 6,
+    "y": 4,
+    "w": 6,
+    "h": 8
    },
    "targets": [
     {
@@ -458,19 +727,75 @@
       "uid": "PBFA97CFB590B2093"
      },
      "refId": "A",
-     "expr": "label_replace(label_replace(max by (host) (100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)), \"host\", \"vult\", \"host\", \"x570\"), \"host\", \"pve\", \"host\", \"t430\")",
-     "legendFormat": "{{host}}",
-     "instant": true,
-     "range": false,
+     "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{job=\"node-exporter-nas\",mode=\"idle\"}[2m])))",
+     "legendFormat": "CPU",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "B",
+     "expr": "max(100 * (1 - node_memory_MemAvailable_bytes{job=\"node-exporter-nas\"} / node_memory_MemTotal_bytes{job=\"node-exporter-nas\"}))",
+     "legendFormat": "Memory",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "C",
+     "expr": "max((node_hwmon_temp_celsius{job=\"node-exporter-nas\"} < 120) * on (instance, chip) group_left() node_hwmon_chip_names{chip_name=~\"k10temp|coretemp|zenpower|nvme|drivetemp|asusec|amdgpu|acpitz\"}) * 9 / 5 + 32",
+     "legendFormat": "Hottest",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "D",
+     "expr": "max(100 * (1 - node_filesystem_avail_bytes{job=\"node-exporter-nas\",mountpoint=\"/volume1\"} / node_filesystem_size_bytes{job=\"node-exporter-nas\",mountpoint=\"/volume1\"}))",
+     "legendFormat": "Disk /volume1",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "E",
+     "expr": "8 * sum(rate(node_network_receive_bytes_total{job=\"node-exporter-nas\",device=~\"(en|eth|nic)[^.]*\"}[2m]) + rate(node_network_transmit_bytes_total{job=\"node-exporter-nas\",device=~\"(en|eth|nic)[^.]*\"}[2m]))",
+     "legendFormat": "Network",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "F",
+     "expr": "count(count by (name) (container_last_seen{job=\"cadvisor\",name!=\"\"} > time() - 120))",
+     "legendFormat": "Containers",
+     "instant": false,
+     "range": true,
      "editorMode": "code"
     }
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "percent",
-     "min": 0,
-     "max": 100,
-     "decimals": 0,
      "color": {
       "mode": "thresholds"
      },
@@ -480,19 +805,232 @@
        {
         "color": "#73BF69",
         "value": null
-       },
-       {
-        "color": "#FADE2A",
-        "value": 75
-       },
-       {
-        "color": "#F2495C",
-        "value": 90
        }
       ]
      }
     },
-    "overrides": []
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "CPU"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 75
+          },
+          {
+           "color": "#F2495C",
+           "value": 90
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Memory"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 75
+          },
+          {
+           "color": "#F2495C",
+           "value": 90
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Hottest"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "fahrenheit"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 167
+          },
+          {
+           "color": "#F2495C",
+           "value": 185
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Disk /volume1"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 75
+          },
+          {
+           "color": "#F2495C",
+           "value": 85
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Network"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bps"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Containers"
+      },
+      "properties": [
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
    },
    "options": {
     "reduceOptions": {
@@ -502,31 +1040,27 @@
      "fields": "",
      "values": false
     },
-    "displayMode": "basic",
+    "colorMode": "value",
+    "graphMode": "area",
+    "justifyMode": "auto",
+    "textMode": "value_and_name",
     "orientation": "horizontal",
-    "showUnfilled": true,
-    "valueMode": "color",
-    "namePlacement": "left",
-    "sizing": "auto",
-    "text": {
-     "titleSize": 18,
-     "valueSize": 20
-    }
+    "wideLayout": true
    },
    "id": 7
   },
   {
-   "type": "bargauge",
-   "title": "Hottest sensor",
+   "type": "stat",
+   "title": "",
    "datasource": {
     "type": "prometheus",
     "uid": "PBFA97CFB590B2093"
    },
    "gridPos": {
-    "x": 16,
-    "y": 5,
-    "w": 8,
-    "h": 6
+    "x": 12,
+    "y": 4,
+    "w": 6,
+    "h": 8
    },
    "targets": [
     {
@@ -535,19 +1069,75 @@
       "uid": "PBFA97CFB590B2093"
      },
      "refId": "A",
-     "expr": "label_replace(label_replace(max by (host) ((node_hwmon_temp_celsius < 120) * on (instance, chip) group_left() node_hwmon_chip_names{chip_name=~\"k10temp|coretemp|zenpower|nvme|drivetemp|asusec|amdgpu|acpitz\"}) * 9 / 5 + 32, \"host\", \"vult\", \"host\", \"x570\"), \"host\", \"pve\", \"host\", \"t430\")",
-     "legendFormat": "{{host}}",
-     "instant": true,
-     "range": false,
+     "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{job=\"node-exporter-x570\",mode=\"idle\"}[2m])))",
+     "legendFormat": "CPU",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "B",
+     "expr": "max(100 * (1 - node_memory_MemAvailable_bytes{job=\"node-exporter-x570\"} / node_memory_MemTotal_bytes{job=\"node-exporter-x570\"}))",
+     "legendFormat": "Memory",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "C",
+     "expr": "max((node_hwmon_temp_celsius{job=\"node-exporter-x570\"} < 120) * on (instance, chip) group_left() node_hwmon_chip_names{chip_name=~\"k10temp|coretemp|zenpower|nvme|drivetemp|asusec|amdgpu|acpitz\"}) * 9 / 5 + 32",
+     "legendFormat": "Hottest",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "D",
+     "expr": "max(100 * (1 - node_filesystem_avail_bytes{job=\"node-exporter-x570\",mountpoint=\"/\"} / node_filesystem_size_bytes{job=\"node-exporter-x570\",mountpoint=\"/\"}))",
+     "legendFormat": "Disk /",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "E",
+     "expr": "8 * sum(rate(node_network_receive_bytes_total{job=\"node-exporter-x570\",device=~\"(en|eth|nic)[^.]*\"}[2m]) + rate(node_network_transmit_bytes_total{job=\"node-exporter-x570\",device=~\"(en|eth|nic)[^.]*\"}[2m]))",
+     "legendFormat": "Network",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "F",
+     "expr": "max(node_load5{job=\"node-exporter-x570\"})",
+     "legendFormat": "Load",
+     "instant": false,
+     "range": true,
      "editorMode": "code"
     }
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "fahrenheit",
-     "min": 0,
-     "max": 212,
-     "decimals": 0,
      "color": {
       "mode": "thresholds"
      },
@@ -557,19 +1147,232 @@
        {
         "color": "#73BF69",
         "value": null
-       },
-       {
-        "color": "#FADE2A",
-        "value": 167
-       },
-       {
-        "color": "#F2495C",
-        "value": 185
        }
       ]
      }
     },
-    "overrides": []
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "CPU"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 75
+          },
+          {
+           "color": "#F2495C",
+           "value": 90
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Memory"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 75
+          },
+          {
+           "color": "#F2495C",
+           "value": 90
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Hottest"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "fahrenheit"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 167
+          },
+          {
+           "color": "#F2495C",
+           "value": 185
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Disk /"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 75
+          },
+          {
+           "color": "#F2495C",
+           "value": 85
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Network"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bps"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Load"
+      },
+      "properties": [
+       {
+        "id": "decimals",
+        "value": 1
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
    },
    "options": {
     "reduceOptions": {
@@ -579,18 +1382,356 @@
      "fields": "",
      "values": false
     },
-    "displayMode": "basic",
+    "colorMode": "value",
+    "graphMode": "area",
+    "justifyMode": "auto",
+    "textMode": "value_and_name",
     "orientation": "horizontal",
-    "showUnfilled": true,
-    "valueMode": "color",
-    "namePlacement": "left",
-    "sizing": "auto",
-    "text": {
-     "titleSize": 18,
-     "valueSize": 20
-    }
+    "wideLayout": true
    },
    "id": 8
+  },
+  {
+   "type": "stat",
+   "title": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 4,
+    "w": 6,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{job=\"node-exporter-t430\",mode=\"idle\"}[2m])))",
+     "legendFormat": "CPU",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "B",
+     "expr": "max(100 * (1 - node_memory_MemAvailable_bytes{job=\"node-exporter-t430\"} / node_memory_MemTotal_bytes{job=\"node-exporter-t430\"}))",
+     "legendFormat": "Memory",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "C",
+     "expr": "max((node_hwmon_temp_celsius{job=\"node-exporter-t430\"} < 120) * on (instance, chip) group_left() node_hwmon_chip_names{chip_name=~\"k10temp|coretemp|zenpower|nvme|drivetemp|asusec|amdgpu|acpitz\"}) * 9 / 5 + 32",
+     "legendFormat": "Hottest",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "D",
+     "expr": "max(100 * (1 - node_filesystem_avail_bytes{job=\"node-exporter-t430\",mountpoint=\"/\"} / node_filesystem_size_bytes{job=\"node-exporter-t430\",mountpoint=\"/\"}))",
+     "legendFormat": "Disk /",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "E",
+     "expr": "8 * sum(rate(node_network_receive_bytes_total{job=\"node-exporter-t430\",device=~\"(en|eth|nic)[^.]*\"}[2m]) + rate(node_network_transmit_bytes_total{job=\"node-exporter-t430\",device=~\"(en|eth|nic)[^.]*\"}[2m]))",
+     "legendFormat": "Network",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "F",
+     "expr": "max(node_load5{job=\"node-exporter-t430\"})",
+     "legendFormat": "Load",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "CPU"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 75
+          },
+          {
+           "color": "#F2495C",
+           "value": 90
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Memory"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 75
+          },
+          {
+           "color": "#F2495C",
+           "value": 90
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Hottest"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "fahrenheit"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 167
+          },
+          {
+           "color": "#F2495C",
+           "value": 185
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Disk /"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#73BF69",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 75
+          },
+          {
+           "color": "#F2495C",
+           "value": 85
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Network"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bps"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Load"
+      },
+      "properties": [
+       {
+        "id": "decimals",
+        "value": 1
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "justifyMode": "auto",
+    "textMode": "value_and_name",
+    "orientation": "horizontal",
+    "wideLayout": true
+   },
+   "id": 9
   },
   {
    "type": "stat",
@@ -601,9 +1742,9 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 11,
-    "w": 6,
-    "h": 4
+    "y": 12,
+    "w": 4,
+    "h": 3
    },
    "targets": [
     {
@@ -654,15 +1795,15 @@
     "textMode": "auto",
     "orientation": "auto",
     "text": {
-     "valueSize": 48
+     "valueSize": 34
     }
    },
    "description": "AioCollectorStale is left out while vult has no AIO. Take that filter out (two panels) once the H150i is in.",
-   "id": 9
+   "id": 10
   },
   {
    "type": "stat",
-   "title": "Monitoring targets down",
+   "title": "Targets down",
    "datasource": {
     "type": "prometheus",
     "uid": "PBFA97CFB590B2093"
@@ -670,7 +1811,7 @@
    "gridPos": {
     "x": 0,
     "y": 15,
-    "w": 6,
+    "w": 4,
     "h": 3
    },
    "targets": [
@@ -716,7 +1857,7 @@
      "fields": "",
      "values": false
     },
-    "colorMode": "value",
+    "colorMode": "background",
     "graphMode": "none",
     "justifyMode": "center",
     "textMode": "auto",
@@ -725,7 +1866,7 @@
      "valueSize": 34
     }
    },
-   "id": 10
+   "id": 11
   },
   {
    "type": "table",
@@ -735,10 +1876,10 @@
     "uid": "PBFA97CFB590B2093"
    },
    "gridPos": {
-    "x": 6,
-    "y": 11,
-    "w": 18,
-    "h": 7
+    "x": 4,
+    "y": 12,
+    "w": 14,
+    "h": 6
    },
    "targets": [
     {
@@ -831,7 +1972,237 @@
      }
     }
    ],
-   "id": 11
+   "id": 12
+  },
+  {
+   "type": "stat",
+   "title": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 12,
+    "w": 6,
+    "h": 6
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "8 * sum(unpoller_device_wan_receive_rate_bytes)",
+     "legendFormat": "Internet down",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "B",
+     "expr": "8 * sum(unpoller_device_wan_transmit_rate_bytes)",
+     "legendFormat": "Internet up",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "C",
+     "expr": "max(network_ups_tools_battery_charge{ups=\"cyberpower\"})",
+     "legendFormat": "UPS SL700U",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "D",
+     "expr": "max(avalon_hashrate_ths{window=\"15m\"})",
+     "legendFormat": "Miner",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Internet down"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bps"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Internet up"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bps"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#5794F2",
+           "value": null
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "UPS SL700U"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#F2495C",
+           "value": null
+          },
+          {
+           "color": "#FADE2A",
+           "value": 40
+          },
+          {
+           "color": "#73BF69",
+           "value": 80
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Miner"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "suffix: TH/s"
+       },
+       {
+        "id": "decimals",
+        "value": 2
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "#F2495C",
+           "value": null
+          },
+          {
+           "color": "#73BF69",
+           "value": 5
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "justifyMode": "auto",
+    "textMode": "value_and_name",
+    "orientation": "horizontal",
+    "wideLayout": true
+   },
+   "id": 13
   }
  ]
 }
