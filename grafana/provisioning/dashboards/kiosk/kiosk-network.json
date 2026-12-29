@@ -133,7 +133,7 @@
       "uid": "PBFA97CFB590B2093"
      },
      "refId": "A",
-     "expr": "topk(6, sum by (name) (8 * (unpoller_client_receive_rate_bytes + unpoller_client_transmit_rate_bytes)))",
+     "expr": "topk(5, sum by (name) (8 * (unpoller_client_receive_rate_bytes + unpoller_client_transmit_rate_bytes)))",
      "legendFormat": "{{name}}",
      "instant": true,
      "range": false,
@@ -175,8 +175,8 @@
     "namePlacement": "top",
     "sizing": "auto",
     "text": {
-     "titleSize": 18,
-     "valueSize": 20
+     "titleSize": 16,
+     "valueSize": 16
     }
    },
    "id": 3
@@ -550,7 +550,7 @@
       "uid": "PBFA97CFB590B2093"
      },
      "refId": "A",
-     "expr": "label_replace(label_replace(topk(5, max by (host, mountpoint) (100 * (1 - node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|vfat|ramfs|fuse.*\",mountpoint!~\"/ugreen.*|/rom|/overlay|/boot.*|/home|/var/.*|/mnt/.*|/etc/.*|/run/.*\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs|vfat|ramfs|fuse.*\",mountpoint!~\"/ugreen.*|/rom|/overlay|/boot.*|/home|/var/.*|/mnt/.*|/etc/.*|/run/.*\"}))), \"host\", \"vult\", \"host\", \"x570\"), \"host\", \"pve\", \"host\", \"t430\")",
+     "expr": "label_replace(label_replace(topk(5, max by (host, mountpoint) (100 * (1 - node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|vfat|ramfs|fuse.*\",mountpoint!~\"/ugreen.*|/rom|/overlay|/boot.*|/home|/var/.*|/mnt/.*|/etc/.*|/run/.*\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs|vfat|ramfs|fuse.*\",mountpoint!~\"/ugreen.*|/rom|/overlay|/boot.*|/home|/var/.*|/mnt/.*|/etc/.*|/run/.*\"}) unless node_filesystem_readonly{fstype!~\"tmpfs|overlay|squashfs|vfat|ramfs|fuse.*\",mountpoint!~\"/ugreen.*|/rom|/overlay|/boot.*|/home|/var/.*|/mnt/.*|/etc/.*|/run/.*\"} == 1)), \"host\", \"vult\", \"host\", \"x570\"), \"host\", \"pve\", \"host\", \"t430\")",
      "legendFormat": "{{host}} {{mountpoint}}",
      "instant": true,
      "range": false,
@@ -601,8 +601,8 @@
     "namePlacement": "top",
     "sizing": "auto",
     "text": {
-     "titleSize": 18,
-     "valueSize": 20
+     "titleSize": 16,
+     "valueSize": 16
     }
    },
    "id": 5
