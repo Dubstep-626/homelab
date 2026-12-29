@@ -1,0 +1,12 @@
+apiVersion: 1
+
+# The rack screen's pages (1280x720, open with ?kiosk). Read from the repo: edit the JSON here, not in the Grafana UI.
+providers:
+  - name: "Kiosk"
+    orgId: 1
+    folder: "Kiosk"
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/provisioning/dashboards/kiosk

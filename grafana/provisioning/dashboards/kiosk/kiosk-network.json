@@ -1,0 +1,560 @@
+{
+ "uid": "kiosk-network",
+ "title": "Kiosk - Network & storage",
+ "tags": [
+  "kiosk"
+ ],
+ "schemaVersion": 39,
+ "version": 1,
+ "editable": false,
+ "graphTooltip": 0,
+ "timezone": "browser",
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "refresh": "30s",
+ "timepicker": {
+  "hidden": true
+ },
+ "templating": {
+  "list": []
+ },
+ "annotations": {
+  "list": []
+ },
+ "links": [],
+ "panels": [
+  {
+   "type": "text",
+   "title": "",
+   "transparent": true,
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 2
+   },
+   "options": {
+    "mode": "html",
+    "content": "<table width=\"100%\"><tr><td width=\"33%\"><a href=\"/d/kiosk-lab?kiosk\" style=\"display:block;padding:12px;text-align:center;font-size:22px;text-decoration:none;border-radius:6px;background-color:#22252B;color:#CCCCDC\">Lab</a></td><td width=\"33%\"><a href=\"/d/kiosk-power?kiosk\" style=\"display:block;padding:12px;text-align:center;font-size:22px;text-decoration:none;border-radius:6px;background-color:#22252B;color:#CCCCDC\">Power</a></td><td width=\"33%\"><a href=\"/d/kiosk-network?kiosk\" style=\"display:block;padding:12px;text-align:center;font-size:22px;text-decoration:none;border-radius:6px;background-color:#1F60C4;color:#FFFFFF\">Network &amp; storage</a></td></tr></table>"
+   },
+   "id": 1
+  },
+  {
+   "type": "timeseries",
+   "title": "Internet traffic, 6 h",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 2,
+    "w": 18,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "8 * sum(unpoller_device_wan_receive_rate_bytes)",
+     "legendFormat": "Down",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "B",
+     "expr": "8 * sum(unpoller_device_wan_transmit_rate_bytes)",
+     "legendFormat": "Up",
+     "instant": false,
+     "range": true,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bps",
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": 300000
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   },
+   "id": 2
+  },
+  {
+   "type": "stat",
+   "title": "Clients online",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 2,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "count(count by (mac) (unpoller_client_uptime_seconds))",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#5794F2",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "justifyMode": "center",
+    "textMode": "auto",
+    "orientation": "auto",
+    "text": {
+     "valueSize": 40
+    }
+   },
+   "id": 3
+  },
+  {
+   "type": "stat",
+   "title": "Internet latency",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 6,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "max(unpoller_device_uplink_latency_seconds > 0)",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FADE2A",
+        "value": 0.05
+       },
+       {
+        "color": "#F2495C",
+        "value": 0.1
+       }
+      ]
+     },
+     "unit": "s"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "justifyMode": "center",
+    "textMode": "auto",
+    "orientation": "auto",
+    "text": {
+     "valueSize": 36
+    }
+   },
+   "id": 4
+  },
+  {
+   "type": "bargauge",
+   "title": "Space used",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 10,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "label_replace(label_replace(topk(7, max by (host, mountpoint) (100 * (1 - node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|vfat|ramfs|fuse.*\",mountpoint!~\"/ugreen.*|/boot.*|/home|/var/.*|/mnt/.*|/etc/.*|/run/.*\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs|vfat|ramfs|fuse.*\",mountpoint!~\"/ugreen.*|/boot.*|/home|/var/.*|/mnt/.*|/etc/.*|/run/.*\"}))), \"host\", \"vult\", \"host\", \"x570\"), \"host\", \"pve\", \"host\", \"t430\")",
+     "legendFormat": "{{host}} {{mountpoint}}",
+     "instant": true,
+     "range": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percent",
+     "min": 0,
+     "max": 100,
+     "decimals": 0,
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FADE2A",
+        "value": 75
+       },
+       {
+        "color": "#F2495C",
+        "value": 85
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "displayMode": "basic",
+    "orientation": "horizontal",
+    "showUnfilled": true,
+    "valueMode": "color",
+    "namePlacement": "left",
+    "sizing": "auto",
+    "text": {
+     "titleSize": 18,
+     "valueSize": 20
+    }
+   },
+   "id": 5
+  },
+  {
+   "type": "bargauge",
+   "title": "NAS drive temperature",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 10,
+    "w": 12,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "max by (device) (smartctl_device_temperature{temperature_type=\"current\"}) * 9 / 5 + 32",
+     "legendFormat": "{{device}}",
+     "instant": true,
+     "range": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "fahrenheit",
+     "min": 0,
+     "max": 140,
+     "decimals": 0,
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FADE2A",
+        "value": 113
+       },
+       {
+        "color": "#F2495C",
+        "value": 122
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "displayMode": "basic",
+    "orientation": "horizontal",
+    "showUnfilled": true,
+    "valueMode": "color",
+    "namePlacement": "left",
+    "sizing": "auto",
+    "text": {
+     "titleSize": 18,
+     "valueSize": 20
+    }
+   },
+   "id": 6
+  },
+  {
+   "type": "stat",
+   "title": "NAS drives failing SMART",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 14,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "count(smartctl_device_smart_status == 0) or vector(0)",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#F2495C",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "justifyMode": "center",
+    "textMode": "auto",
+    "orientation": "auto",
+    "text": {
+     "valueSize": 36
+    }
+   },
+   "id": 7
+  },
+  {
+   "type": "stat",
+   "title": "NAS RAID",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 14,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "count(node_md_disks{state=\"failed\"} > 0 or (node_md_disks_required - on (instance, device) node_md_disks{state=\"active\"}) > 0) or vector(0)",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "Healthy",
+         "color": "#73BF69",
+         "index": 0
+        }
+       }
+      },
+      {
+       "type": "range",
+       "options": {
+        "from": 1,
+        "to": 99,
+        "result": {
+         "text": "DEGRADED",
+         "color": "#F2495C",
+         "index": 1
+        }
+       }
+      }
+     ]
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "justifyMode": "center",
+    "textMode": "auto",
+    "orientation": "auto",
+    "text": {
+     "valueSize": 36
+    }
+   },
+   "id": 8
+  }
+ ]
+}

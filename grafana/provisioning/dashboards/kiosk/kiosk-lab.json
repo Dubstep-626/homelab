@@ -1,0 +1,837 @@
+{
+ "uid": "kiosk-lab",
+ "title": "Kiosk - Lab",
+ "tags": [
+  "kiosk"
+ ],
+ "schemaVersion": 39,
+ "version": 1,
+ "editable": false,
+ "graphTooltip": 0,
+ "timezone": "browser",
+ "time": {
+  "from": "now-1h",
+  "to": "now"
+ },
+ "refresh": "30s",
+ "timepicker": {
+  "hidden": true
+ },
+ "templating": {
+  "list": []
+ },
+ "annotations": {
+  "list": []
+ },
+ "links": [],
+ "panels": [
+  {
+   "type": "text",
+   "title": "",
+   "transparent": true,
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 2
+   },
+   "options": {
+    "mode": "html",
+    "content": "<table width=\"100%\"><tr><td width=\"33%\"><a href=\"/d/kiosk-lab?kiosk\" style=\"display:block;padding:12px;text-align:center;font-size:22px;text-decoration:none;border-radius:6px;background-color:#1F60C4;color:#FFFFFF\">Lab</a></td><td width=\"33%\"><a href=\"/d/kiosk-power?kiosk\" style=\"display:block;padding:12px;text-align:center;font-size:22px;text-decoration:none;border-radius:6px;background-color:#22252B;color:#CCCCDC\">Power</a></td><td width=\"33%\"><a href=\"/d/kiosk-network?kiosk\" style=\"display:block;padding:12px;text-align:center;font-size:22px;text-decoration:none;border-radius:6px;background-color:#22252B;color:#CCCCDC\">Network &amp; storage</a></td></tr></table>"
+   },
+   "id": 1
+  },
+  {
+   "type": "stat",
+   "title": "M920q",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 2,
+    "w": 6,
+    "h": 3
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "sum(up{job=\"node-exporter-m920q\"}) or vector(0)",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "DOWN",
+         "color": "#F2495C",
+         "index": 0
+        },
+        "1": {
+         "text": "Up",
+         "color": "#73BF69",
+         "index": 1
+        }
+       }
+      }
+     ]
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "justifyMode": "center",
+    "textMode": "auto",
+    "orientation": "auto",
+    "text": {
+     "valueSize": 34
+    }
+   },
+   "id": 2
+  },
+  {
+   "type": "stat",
+   "title": "NAS",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 2,
+    "w": 6,
+    "h": 3
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "sum(up{job=\"node-exporter-nas\"}) or vector(0)",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "DOWN",
+         "color": "#F2495C",
+         "index": 0
+        },
+        "1": {
+         "text": "Up",
+         "color": "#73BF69",
+         "index": 1
+        }
+       }
+      }
+     ]
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "justifyMode": "center",
+    "textMode": "auto",
+    "orientation": "auto",
+    "text": {
+     "valueSize": 34
+    }
+   },
+   "id": 3
+  },
+  {
+   "type": "stat",
+   "title": "vult (X570)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 2,
+    "w": 6,
+    "h": 3
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "sum(up{job=\"node-exporter-x570\"}) or vector(0)",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "Off",
+         "color": "#6E7681",
+         "index": 0
+        },
+        "1": {
+         "text": "Up",
+         "color": "#73BF69",
+         "index": 1
+        }
+       }
+      }
+     ]
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "justifyMode": "center",
+    "textMode": "auto",
+    "orientation": "auto",
+    "text": {
+     "valueSize": 34
+    }
+   },
+   "id": 4
+  },
+  {
+   "type": "stat",
+   "title": "pve (T430)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 2,
+    "w": 6,
+    "h": 3
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "sum(up{job=\"node-exporter-t430\"}) or vector(0)",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "Off",
+         "color": "#6E7681",
+         "index": 0
+        },
+        "1": {
+         "text": "Up",
+         "color": "#73BF69",
+         "index": 1
+        }
+       }
+      }
+     ]
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "justifyMode": "center",
+    "textMode": "auto",
+    "orientation": "auto",
+    "text": {
+     "valueSize": 34
+    }
+   },
+   "id": 5
+  },
+  {
+   "type": "bargauge",
+   "title": "CPU",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 5,
+    "w": 8,
+    "h": 6
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "label_replace(label_replace(100 * (1 - avg by (host) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))), \"host\", \"vult\", \"host\", \"x570\"), \"host\", \"pve\", \"host\", \"t430\")",
+     "legendFormat": "{{host}}",
+     "instant": true,
+     "range": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percent",
+     "min": 0,
+     "max": 100,
+     "decimals": 0,
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FADE2A",
+        "value": 75
+       },
+       {
+        "color": "#F2495C",
+        "value": 90
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "displayMode": "basic",
+    "orientation": "horizontal",
+    "showUnfilled": true,
+    "valueMode": "color",
+    "namePlacement": "left",
+    "sizing": "auto",
+    "text": {
+     "titleSize": 18,
+     "valueSize": 20
+    }
+   },
+   "id": 6
+  },
+  {
+   "type": "bargauge",
+   "title": "Memory",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 5,
+    "w": 8,
+    "h": 6
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "label_replace(label_replace(max by (host) (100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)), \"host\", \"vult\", \"host\", \"x570\"), \"host\", \"pve\", \"host\", \"t430\")",
+     "legendFormat": "{{host}}",
+     "instant": true,
+     "range": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percent",
+     "min": 0,
+     "max": 100,
+     "decimals": 0,
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FADE2A",
+        "value": 75
+       },
+       {
+        "color": "#F2495C",
+        "value": 90
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "displayMode": "basic",
+    "orientation": "horizontal",
+    "showUnfilled": true,
+    "valueMode": "color",
+    "namePlacement": "left",
+    "sizing": "auto",
+    "text": {
+     "titleSize": 18,
+     "valueSize": 20
+    }
+   },
+   "id": 7
+  },
+  {
+   "type": "bargauge",
+   "title": "Hottest sensor",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 5,
+    "w": 8,
+    "h": 6
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "label_replace(label_replace(max by (host) ((node_hwmon_temp_celsius < 120) * on (instance, chip) group_left() node_hwmon_chip_names{chip_name=~\"k10temp|coretemp|zenpower|nvme|drivetemp|asusec|amdgpu|acpitz\"}) * 9 / 5 + 32, \"host\", \"vult\", \"host\", \"x570\"), \"host\", \"pve\", \"host\", \"t430\")",
+     "legendFormat": "{{host}}",
+     "instant": true,
+     "range": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "fahrenheit",
+     "min": 0,
+     "max": 212,
+     "decimals": 0,
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#FADE2A",
+        "value": 167
+       },
+       {
+        "color": "#F2495C",
+        "value": 185
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "displayMode": "basic",
+    "orientation": "horizontal",
+    "showUnfilled": true,
+    "valueMode": "color",
+    "namePlacement": "left",
+    "sizing": "auto",
+    "text": {
+     "titleSize": 18,
+     "valueSize": 20
+    }
+   },
+   "id": 8
+  },
+  {
+   "type": "stat",
+   "title": "Alerts firing",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 11,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "count(ALERTS{alertstate=\"firing\",alertname!=\"AioCollectorStale\"}) or vector(0)",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#F2495C",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "justifyMode": "center",
+    "textMode": "auto",
+    "orientation": "auto",
+    "text": {
+     "valueSize": 48
+    }
+   },
+   "description": "AioCollectorStale is left out while vult has no AIO. Take that filter out (two panels) once the H150i is in.",
+   "id": 9
+  },
+  {
+   "type": "stat",
+   "title": "Monitoring targets down",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 15,
+    "w": 6,
+    "h": 3
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "count(up{job!~\"node-exporter-(x570|t430)\"} == 0) or vector(0)",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#F2495C",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "justifyMode": "center",
+    "textMode": "auto",
+    "orientation": "auto",
+    "text": {
+     "valueSize": 34
+    }
+   },
+   "id": 10
+  },
+  {
+   "type": "table",
+   "title": "Firing now",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PBFA97CFB590B2093"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 11,
+    "w": 18,
+    "h": 7
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PBFA97CFB590B2093"
+     },
+     "refId": "A",
+     "expr": "ALERTS{alertstate=\"firing\",alertname!=\"AioCollectorStale\"}",
+     "legendFormat": "__auto",
+     "instant": true,
+     "range": false,
+     "editorMode": "code",
+     "format": "table"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "All clear",
+     "custom": {
+      "align": "left",
+      "cellOptions": {
+       "type": "auto"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "severity"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "critical": {
+            "text": "critical",
+            "color": "#F2495C",
+            "index": 0
+           },
+           "warning": {
+            "text": "warning",
+            "color": "#FADE2A",
+            "index": 1
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "md",
+    "footer": {
+     "show": false,
+     "reducer": [
+      "sum"
+     ],
+     "countRows": false,
+     "fields": ""
+    }
+   },
+   "transformations": [
+    {
+     "id": "filterFieldsByName",
+     "options": {
+      "include": {
+       "names": [
+        "severity",
+        "alertname",
+        "host",
+        "ups",
+        "device",
+        "mountpoint"
+       ]
+      }
+     }
+    }
+   ],
+   "id": 11
+  }
+ ]
+}
