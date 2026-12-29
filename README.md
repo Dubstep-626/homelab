@@ -15,7 +15,7 @@ I built this to practice the unglamorous parts of running infrastructure: monito
 | Services host | Lenovo ThinkCentre M920q Tiny (i5-8600T, 32 GB, 1 TB NVMe), Debian 13 | Always on. Runs the user-facing stack and Jarvis: nginx, AdGuard (primary), Homepage, Grafana, Prometheus, Uptime Kuma, NetBox, n8n, Open WebUI, control-api, Jarvis services |
 | NAS | UGREEN DXP2800 (Intel N100), UGOS (Debian 12 base) | Always on. One 4 TB WD Red Plus (`/volume1`); keeps NUT, secondary DNS (AdGuard replica), drive health, Jarvis's read-only file index, and the exporters that report on its own hardware |
 | Hypervisor | Dell PowerEdge T430 (2x Xeon E5-2630 v3), Proxmox VE | On demand. iDRAC8 (shared LOM) for out-of-band control; PERC H730 with SSD RAID 6 volumes and a separate HDD volume; 96 GB RAM |
-| Workstation / AI host | X570 (Crosshair VIII Hero, Ryzen 9 3900X, RTX 4070 SUPER 12 GB), Fedora/Windows dual boot | On demand: Wake-on-LAN from the M920q, poweroff over Tailscale SSH. Runs Ollama (`gemma4:12b`) and Kokoro TTS on the GPU for Jarvis; a Gaming mode releases the GPU |
+| Workstation / AI host | X570 (Crosshair VIII Hero, Ryzen 9 5900XT, RTX 4070 SUPER 12 GB + RTX 5060 Ti 16 GB), Fedora/Windows dual boot | On demand: Wake-on-LAN from the M920q, poweroff over Tailscale SSH. Runs Ollama (`gemma4:12b`) and Kokoro TTS on the GPU for Jarvis; a Gaming mode releases the GPU |
 | Kubernetes nodes (planned) | Donated laptops (Inspiron 3552, 17" Lenovo, IdeaPad) | To be rebuilt as a small Kubernetes cluster |
 | Clients | ThinkPad (DeusImperator, Fedora), Q4OS laptop (POS) | Manage the lab over Tailscale |
 | Network | UniFi Dream Router 7 + Flex 2.5G switch + Flex Mini | UniFi data exported to Prometheus via unpoller |

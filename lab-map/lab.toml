@@ -143,7 +143,7 @@ os     = "Fedora 45 KDE / Windows 11 (games)"
 ip     = "192.168.0.24"
 link   = "2.5G · port 4"
 ups    = "CP1500 battery · own NUT"
-specs  = ["Ryzen 9 3900X · 12c/24t", "64 GB DDR4-3200", "RTX 4070 Super 12 GB (display · TTS · STT)", "RTX 5060 Ti 16 GB (LLM)", "12 TB storage"]
+specs  = ["Ryzen 9 5900XT · 16c/32t", "64 GB DDR4-3200", "RTX 4070 Super 12 GB (display · TTS · STT)", "RTX 5060 Ti 16 GB (LLM)", "1 TB NVMe · 3 SATA SSDs · 1 HDD"]
 probes = [{ port = 22, label = "Fedora" }, { port = 47989, label = "Windows · gaming mode" }, { port = 135, label = "Windows · gaming mode" }]
 idle_label = "asleep · Wake-on-LAN"
 tailscale_name = "deus-vult"
@@ -269,7 +269,7 @@ jobs = [
 # ---------------------------------------------------------------- roadmap (dashed on the page)
 [roadmap]
 items = [
-  { item = "Case swap → Phanteks Enthoo Pro 2 Server + 860 EVO 2 TB", status = "next" },
+  { item = "Corsair H150i AIO on deus-vult + pump/coolant monitoring", status = "next" },
   { item = "Restore-test tracking in the weekly report", status = "next" },
   { item = "24 GB GPU for Jarvis (used 3090 / Titan RTX) via OCuLink", status = "evaluating" },
   { item = "T430 security range: isolated bridge, Kali vs Wazuh / Security Onion / OpenVAS", status = "planned" },
