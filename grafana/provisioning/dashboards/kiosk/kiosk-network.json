@@ -37,7 +37,7 @@
    },
    "options": {
     "mode": "html",
-    "content": "<table width=\"100%\"><tr><td width=\"33%\"><a href=\"/d/kiosk-lab?kiosk\" style=\"display:block;padding:12px;text-align:center;font-size:22px;text-decoration:none;border-radius:6px;background-color:#22252B;color:#CCCCDC\">Lab</a></td><td width=\"33%\"><a href=\"/d/kiosk-power?kiosk\" style=\"display:block;padding:12px;text-align:center;font-size:22px;text-decoration:none;border-radius:6px;background-color:#22252B;color:#CCCCDC\">Power</a></td><td width=\"33%\"><a href=\"/d/kiosk-network?kiosk\" style=\"display:block;padding:12px;text-align:center;font-size:22px;text-decoration:none;border-radius:6px;background-color:#1F60C4;color:#FFFFFF\">Network &amp; storage</a></td></tr></table>"
+    "content": "<table width=\"100%\" style=\"border:none;margin:0\"><tr style=\"border:none\"><td width=\"33%\" style=\"border:none;padding:0 4px\"><a href=\"/d/kiosk-lab?kiosk\" style=\"display:block;padding:12px;text-align:center;font-size:22px;text-decoration:none;border-radius:6px;background-color:#22252B;color:#CCCCDC\">Lab</a></td><td width=\"33%\" style=\"border:none;padding:0 4px\"><a href=\"/d/kiosk-power?kiosk\" style=\"display:block;padding:12px;text-align:center;font-size:22px;text-decoration:none;border-radius:6px;background-color:#22252B;color:#CCCCDC\">Power</a></td><td width=\"33%\" style=\"border:none;padding:0 4px\"><a href=\"/d/kiosk-network?kiosk\" style=\"display:block;padding:12px;text-align:center;font-size:22px;text-decoration:none;border-radius:6px;background-color:#1F60C4;color:#FFFFFF\">Network &amp; storage</a></td></tr></table>"
    },
    "id": 1
   },
@@ -172,7 +172,7 @@
     "orientation": "horizontal",
     "showUnfilled": true,
     "valueMode": "color",
-    "namePlacement": "left",
+    "namePlacement": "top",
     "sizing": "auto",
     "text": {
      "titleSize": 18,
@@ -201,7 +201,7 @@
       "uid": "PBFA97CFB590B2093"
      },
      "refId": "A",
-     "expr": "count(count by (mac) (unpoller_client_uptime_seconds))",
+     "expr": "max(count(count by (mac) (unpoller_client_uptime_seconds))) or vector(-1)",
      "legendFormat": "Clients",
      "instant": false,
      "range": true,
@@ -213,7 +213,7 @@
       "uid": "PBFA97CFB590B2093"
      },
      "refId": "B",
-     "expr": "max(unpoller_device_uplink_latency_seconds > 0)",
+     "expr": "max(max(unpoller_device_uplink_latency_seconds > 0)) or vector(-1)",
      "legendFormat": "Latency",
      "instant": false,
      "range": true,
@@ -225,7 +225,7 @@
       "uid": "PBFA97CFB590B2093"
      },
      "refId": "C",
-     "expr": "sum(increase(unpoller_device_wan_receive_bytes_total[1d]))",
+     "expr": "max(sum(increase(unpoller_device_wan_receive_bytes_total[1d]))) or vector(-1)",
      "legendFormat": "Down, 24 h",
      "instant": false,
      "range": true,
@@ -237,7 +237,7 @@
       "uid": "PBFA97CFB590B2093"
      },
      "refId": "D",
-     "expr": "sum(increase(unpoller_device_wan_transmit_bytes_total[1d]))",
+     "expr": "max(sum(increase(unpoller_device_wan_transmit_bytes_total[1d]))) or vector(-1)",
      "legendFormat": "Up, 24 h",
      "instant": false,
      "range": true,
@@ -249,7 +249,7 @@
       "uid": "PBFA97CFB590B2093"
      },
      "refId": "E",
-     "expr": "max(unpoller_device_uplink_uptime_seconds)",
+     "expr": "max(max(unpoller_device_uplink_uptime_seconds)) or vector(-1)",
      "legendFormat": "Router up",
      "instant": false,
      "range": true,
@@ -293,6 +293,25 @@
           }
          ]
         }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "-1": {
+            "text": "–",
+            "color": "#6E7681",
+            "index": 0
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "min",
+        "value": 0
        }
       ]
      },
@@ -329,6 +348,25 @@
           }
          ]
         }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "-1": {
+            "text": "–",
+            "color": "#6E7681",
+            "index": 0
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "min",
+        "value": 0
        }
       ]
      },
@@ -357,6 +395,25 @@
           }
          ]
         }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "-1": {
+            "text": "–",
+            "color": "#6E7681",
+            "index": 0
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "min",
+        "value": 0
        }
       ]
      },
@@ -385,6 +442,25 @@
           }
          ]
         }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "-1": {
+            "text": "–",
+            "color": "#6E7681",
+            "index": 0
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "min",
+        "value": 0
        }
       ]
      },
@@ -413,6 +489,25 @@
           }
          ]
         }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "-1": {
+            "text": "–",
+            "color": "#6E7681",
+            "index": 0
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "min",
+        "value": 0
        }
       ]
      }
@@ -455,7 +550,7 @@
       "uid": "PBFA97CFB590B2093"
      },
      "refId": "A",
-     "expr": "label_replace(label_replace(topk(7, max by (host, mountpoint) (100 * (1 - node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|vfat|ramfs|fuse.*\",mountpoint!~\"/ugreen.*|/boot.*|/home|/var/.*|/mnt/.*|/etc/.*|/run/.*\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs|vfat|ramfs|fuse.*\",mountpoint!~\"/ugreen.*|/boot.*|/home|/var/.*|/mnt/.*|/etc/.*|/run/.*\"}))), \"host\", \"vult\", \"host\", \"x570\"), \"host\", \"pve\", \"host\", \"t430\")",
+     "expr": "label_replace(label_replace(topk(5, max by (host, mountpoint) (100 * (1 - node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|vfat|ramfs|fuse.*\",mountpoint!~\"/ugreen.*|/rom|/overlay|/boot.*|/home|/var/.*|/mnt/.*|/etc/.*|/run/.*\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs|vfat|ramfs|fuse.*\",mountpoint!~\"/ugreen.*|/rom|/overlay|/boot.*|/home|/var/.*|/mnt/.*|/etc/.*|/run/.*\"}))), \"host\", \"vult\", \"host\", \"x570\"), \"host\", \"pve\", \"host\", \"t430\")",
      "legendFormat": "{{host}} {{mountpoint}}",
      "instant": true,
      "range": false,
@@ -503,7 +598,7 @@
     "orientation": "horizontal",
     "showUnfilled": true,
     "valueMode": "color",
-    "namePlacement": "left",
+    "namePlacement": "top",
     "sizing": "auto",
     "text": {
      "titleSize": 18,
