@@ -1,0 +1,10 @@
+[Unit]
+Description=Read the NVIDIA cards for node_exporter
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/gpu-textfile
+# every 15 s: keep start/finish lines out of the journal, keep read failures
+SyslogLevel=warning
+LogLevelMax=notice

@@ -158,6 +158,30 @@ groups:
         annotations:
           summary: "Avalon miner chips {{ $value | printf \"%.0f\" }} C over their target for 15 min - check the fan and vents"
 
+  - name: gpu
+    # vult's cards (gpu-textfile); vult is on-demand, so these fire only while it's up in Fedora
+    rules:
+      - alert: GpuHot
+        expr: gpu_temperature_celsius > 85
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.host }} {{ $labels.gpu }} at {{ $value | printf \"%.0f\" }} C for 5 min - check its fans"
+
+      - alert: GpuMissing
+        expr: count by (instance, host, job) (gpu_temperature_celsius) < 2
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.host }} sees only {{ $value }} of its 2 graphics cards"
+
+      - alert: GpuCollectorStale
+        expr: (gpu_textfile_up == 0 or time() - gpu_textfile_last_success_timestamp_seconds > 300) and on (instance) up == 1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.host }} can't read its graphics cards (nvidia-smi or gpu-textfile failing)"
+
   - name: monitoring
     rules:
       - alert: ExporterDown

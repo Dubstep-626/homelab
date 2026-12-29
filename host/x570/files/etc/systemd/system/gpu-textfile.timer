@@ -1,0 +1,10 @@
+[Unit]
+Description=Read the NVIDIA cards every 15 s
+
+[Timer]
+OnBootSec=25s
+OnUnitActiveSec=15s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

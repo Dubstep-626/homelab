@@ -24,3 +24,7 @@ host/x570/files/etc/systemd/system/ups-textfile.service      /etc/systemd/system
 host/x570/files/etc/systemd/system/ups-textfile.timer        /etc/systemd/system/ups-textfile.timer             0644
 host/x570/files/etc/tmpfiles.d/ups-textfile.conf             /etc/tmpfiles.d/ups-textfile.conf                  0644
 host/x570/files/etc/udev/rules.d/61-display-gpu.rules        /etc/udev/rules.d/61-display-gpu.rules             0644
+host/x570/files/usr/local/sbin/gpu-textfile                  /usr/local/sbin/gpu-textfile                       0755
+host/x570/files/etc/systemd/system/gpu-textfile.service      /etc/systemd/system/gpu-textfile.service           0644
+host/x570/files/etc/systemd/system/gpu-textfile.timer        /etc/systemd/system/gpu-textfile.timer             0644
+host/x570/files/etc/tmpfiles.d/gpu-textfile.conf             /etc/tmpfiles.d/gpu-textfile.conf                  0644
