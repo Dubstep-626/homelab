@@ -222,6 +222,7 @@ services:
       - homelab
     environment:
       - MINER_HOST=192.168.0.235
+      - CKPOOL_ADDRESS=${CKPOOL_ADDRESS:-}   # empty = no pool check
 
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:latest

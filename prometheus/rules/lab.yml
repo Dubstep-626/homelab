@@ -158,6 +158,29 @@ groups:
         annotations:
           summary: "Avalon miner chips {{ $value | printf \"%.0f\" }} C over their target for 15 min - check the fan and vents"
 
+      # Two independent signs of a solved block. Both look back 6 h, so a missed scrape can't hide one and a miner
+      # reboot (counter back to 0) doesn't fire. "resolved" 6 h later only means the window has passed.
+      - alert: MinerFoundBlock
+        expr: increase(avalon_found_blocks_total[6h]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "The Avalon says it FOUND A BLOCK! Check your address on mempool.space (the reward is locked for 100 blocks, ~17 h)"
+
+      # A new best share that also beats the network difficulty; an old best can't fire when the difficulty later drops
+      - alert: PoolFoundBlock
+        expr: >-
+          ckpool_best_share_ever >= bitcoin_network_difficulty
+          and ckpool_best_share_ever > min_over_time(ckpool_best_share_ever[6h])
+        labels: {severity: critical}
+        annotations:
+          summary: "ckpool has a share from your address that beats the network difficulty: that's a BLOCK! Check your address on mempool.space"
+
+      - alert: PoolCheckFailing
+        expr: max_over_time(ckpool_up[6h]) == 0 and count_over_time(ckpool_up[6h]) > 600
+        labels: {severity: warning}
+        annotations:
+          summary: "miner-exporter hasn't been able to read ckpool or the network difficulty for 6 h, so the pool's found-a-block check is blind"
+
   - name: gpu
     # vult's cards (gpu-textfile); vult is on-demand, so these fire only while it's up in Fedora
     rules:
